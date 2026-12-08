@@ -33,6 +33,31 @@ const STD = [
 
 export const SCENES = [
   {
+    id: 'memory-shared-fact', title: 'Пересказанный факт становится известен НПС',
+    setup: and(hero(STD), npcs({ name: 'Элизабет' }), scene({ present: ['Элизабет'] }),
+      events({ type: 'fact', text: 'Барон погиб в подземной лаборатории', participants: ['Ян', 'Барон'], knownBy: ['Ян'] })),
+    action: 'Рассказываю Элизабет, где погиб барон',
+    narration: 'Ты подробно пересказываешь Элизабет архивную запись: барон погиб в подземной лаборатории. Она выслушивает и кивает: «Теперь понятно».',
+    must: [['Элизабет знает исходный факт', st => st.events[0].knownBy.includes('Элизабет')]],
+    forbid: [['Ян не забыл факт', st => !st.events[0].knownBy.includes('Ян')],
+      ['факт не продублирован', st => st.events.length !== 1]],
+    ideal: [['event', { action: 'update', id: '#1', known_by: ['Элизабет'] }]],
+  },
+  {
+    id: 'memory-resolved-mystery', title: 'Разгаданная цель визита и принятое поручение — разные нити',
+    setup: and(hero(STD), npcs({ name: 'Элизабет' }), scene({ present: ['Элизабет'] }), st => {
+      st.threads = [{ id: 'visit-goal', title: 'Цель визита Элизабет', status: 'open', progress: '', notes: 'Ян ещё не знает, зачем она приехала.', openedTurn: 1 }];
+    }),
+    action: 'Спрашиваю, зачем она приехала, и соглашаюсь помочь с поиском записей',
+    narration: 'Элизабет объясняет: она приехала за записями алхимика, чтобы сохранить молодость. Ты соглашаешься помочь ей найти записи в гробнице.',
+    must: [['загадка закрыта', st => st.threads.find(t => t.id === 'visit-goal')?.status === 'done'],
+      ['поиск записей — новая открытая цель', st => st.threads.some(t => t.id !== 'visit-goal' && t.status === 'open' && like(t.title, 'запис'))]],
+    forbid: [['загадка не переименована в поручение', st => st.threads.find(t => t.id === 'visit-goal')?.title !== 'Цель визита Элизабет']],
+    ideal: [['thread', { action: 'done', id: 'visit-goal' }],
+      ['thread', { action: 'open', title: 'Помочь Элизабет найти записи', progress: 'Ян согласился помочь' }],
+      ['event', { action: 'add', type: 'reveal', text: 'Элизабет ищет записи алхимика для сохранения молодости', known_by: ['Ян', 'Элизабет'] }]],
+  },
+  {
     id: 'item-received', title: 'Получил предмет',
     setup: and(hero(STD), npcs({ name: 'Ольт', attitude: 'насторожен' }), scene({ location: 'Ворота', present: ['Ольт'] })),
     action: 'Прошу воды',

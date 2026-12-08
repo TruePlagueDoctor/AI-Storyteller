@@ -392,7 +392,8 @@ export function storyPromptSections(state, { withTools = false, layout = 'classi
   if (state.worldPrompt && state.worldPrompt.trim()) add('Мир', '=== МИР ===\n' + state.worldPrompt.trim());
   if (state.scenarioPrompt && state.scenarioPrompt.trim()) add('Сценарий', '=== СЦЕНАРИЙ ===\n' + state.scenarioPrompt.trim());
   if (state.summary && state.summary.trim()) {
-    add('Предыстория', '=== ПРЕДЫСТОРИЯ (что уже произошло) ===\n' + state.summary.trim());
+    add('Предыстория', '=== ПРЕДЫСТОРИЯ (старые ходы, до свежих реплик) ===\n' +
+      'Знания, цели и отношения здесь описаны на тот момент. Учитывай последующие раскрытия и решения в свежих репликах; не возвращай уже разрешённую загадку из-за старой формулировки.\n' + state.summary.trim());
   }
   add('Кодекс мира', codexBlock(state), true);
   add('Нити', threadsBlock(state), true);
