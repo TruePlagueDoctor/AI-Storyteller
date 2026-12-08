@@ -78,7 +78,7 @@ export function normalizeEvents(raw) {
   }));
 }
 
-// Поиск похожего события — чтобы учётчик не плодил дубли одной и той же записи.
+// Поиск кандидата по словам, НЕ идентичности факта. Не использовать для изменения/слияния записей.
 export function findSimilar(events, text) {
   const a = stems(text);
   if (!a.length) return null;
@@ -137,14 +137,19 @@ export function chronicleBlock(events, opts) {
 }
 
 // Для учётчика: с номерами (#N — позиция в хронике), чтобы закрывать точно, а не угадывать текст.
-// Всегда — всё «висящее» и всё, что звучит как будущее (встречи, сроки); плюс последние записи.
-export function chronicleForSync(events, scene) {
+// В пределах 30 записей: обсуждаемое, последние записи, затем висящие обязательства/сроки.
+export function chronicleForSync(events, scene, { recentText = '' } = {}) {
   if (!events || !events.length) return '';
   const idx = new Map(events.map((e, i) => [e.id, i + 1]));
   const open = events.filter((e) => e.status === 'open' && (OBLIGATION.has(e.type) || looksTimed(e)));
   const recent = events.slice(-10);
+  // Старый факт может снова обсуждаться: последние десять записей его не заменяют.
+  const words = new Set(stems(recentText));
+  const relevant = events.map((e) => ({ e, score: [...new Set(stems(e.text))].filter((w) => words.has(w)).length }))
+    .filter((x) => x.score >= 2).sort((a, b) => b.score - a.score).slice(0, 10).map((x) => x.e);
   const seen = new Set();
-  const list = [...open, ...recent].filter((e) => !seen.has(e.id) && seen.add(e.id)).slice(-30);
+  const list = [...relevant, ...recent, ...open.slice().reverse()]
+    .filter((e) => !seen.has(e.id) && seen.add(e.id)).slice(0, 30).sort((a, b) => idx.get(a.id) - idx.get(b.id));
   let overdue = 0;
   const lines = list.map((e) => {
     const bits = [typeLabel(e.type), `ход ${e.turn}`];
@@ -154,7 +159,9 @@ export function chronicleForSync(events, scene) {
     if (e.status === 'done') tail = ` (закрыто: ${outcomeLabel(e.outcome)})`;
     else if (isOverdue(e, scene)) { tail = ' ⚠ СРОК ПРОШЁЛ'; overdue++; }
     else if (e.locked) tail = ' 🔒';
-    return `#${idx.get(e.id)} [${bits.join(', ')}] ${e.text}${tail}`;
+    const knowledge = e.knownBy?.length ? e.knownBy.join(', ') : 'не указано';
+    const participants = e.participants?.length ? `; участники: ${e.participants.join(', ')}` : '';
+    return `#${idx.get(e.id)} [${bits.join(', ')}] ${e.text}${tail} — знают: ${knowledge}${participants}`;
   });
   return 'ХРОНИКА (уже записано — не дублируй; #номер — чтобы закрыть или поправить запись):\n' + lines.join('\n') +
     (overdue ? '\nЗаписи с ⚠ — срок по часам сцены прошёл: закрой (outcome past/done/broken) или поправь, если событие перенесли.' : '');

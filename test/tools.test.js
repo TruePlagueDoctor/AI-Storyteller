@@ -158,7 +158,7 @@ test('event: добавить, дубль, закрыть по номеру, п�
   const st = makeState();
   st.scene.minute = 600;
   assert.match(run(st, 'event', { type: 'debt', text: 'Ян должен Ольту двадцать золотых', participants: ['Ян', 'Ольт'] }), /В хронику #1/);
-  assert.match(run(st, 'event', { text: 'Ян должен Ольту двадцать золотых монет', known_by: ['Марта'] }), /дубль не создан/);
+  assert.match(run(st, 'event', { text: 'Ян должен Ольту двадцать золотых', known_by: ['Марта'] }), /дубль не создан/);
   assert.deepEqual(st.events[0].knownBy, ['Ян', 'Ольт', 'Марта']);
   assert.match(run(st, 'event', { action: 'close', id: '#1', outcome: 'done' }), /Закрыто \(исполнено\)/);
   assert.match(run(st, 'event', { action: 'close', id: '#1' }), /Уже закрыто/);
@@ -186,10 +186,10 @@ test('event: закреплённое не меняется', () => {
   assert.match(run(st, 'event', { action: 'close', id: '#1' }), /закреплена игроком/);
 });
 
-test('thread: нити ищутся по смыслу, закрытые не переоткрываются молча', () => {
+test('thread: нити меняются по id, закрытые не переоткрываются молча', () => {
   const st = makeState();
   run(st, 'thread', { action: 'open', title: 'Найти сестру Анну' });
-  assert.match(run(st, 'thread', { action: 'update', title: 'Поиски сестры Анны', progress: 'она на севере' }), /дубль не создан/);
+  assert.match(run(st, 'thread', { action: 'update', id: st.threads[0].id, progress: 'она на севере' }), /она на севере/);
   assert.equal(st.threads.length, 1);
   run(st, 'thread', { action: 'open', title: 'Найти убийцу' });
   assert.equal(st.threads.length, 2);

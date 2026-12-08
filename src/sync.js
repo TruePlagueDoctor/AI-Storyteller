@@ -215,6 +215,9 @@ export function composeSyncSystem(state, narration = '') {
   // начало запроса от хода к ходу оплачивается со скидкой. Поэтому сначала —
   // всё постоянное, в конце — то, что меняется от хода к ходу.
   const lines = state.syncPromptStyle === 'legacy' ? legacySyncHead(state) : technicalSyncHead(state);
+  lines.push('ПАМЯТЬ: сведения пересказаны персонажу → event update по id с known_by (добавляются к прежним знающим). ' +
+    'Изменилось само положение дел → закрой устаревший факт и запиши новый, сохранив прошлое. ' +
+    'Нити меняй по id из списка. Загадка раскрыта → thread done; последующее поручение — отдельная нить open, только если оно принято в тексте.');
   // Список навыков истории постоянен — стоит в неизменной части запроса.
   lines.push('', 'НАВЫКИ ИСТОРИИ (умения героев — только отсюда, названия точные): ' + catalogOf(state).map((x) => x.name).join(', ') + '.');
 
@@ -500,12 +503,12 @@ export async function syncState(state, apiKey, narration, journal = [], { model 
   const openThreads = (state.threads || []).filter((t) => t.status === 'open');
   const closedThreads = (state.threads || []).filter((t) => t.status !== 'open').slice(-6);
   let threadsNote = openThreads.length
-    ? '\n\nОТКРЫТЫЕ НИТИ (обновляй по этим названиям, не заводи похожих):\n' +
-      openThreads.map((t) => `${t.title}${t.progress ? ' — ' + t.progress : ''}`).join('\n')
+    ? '\n\nОТКРЫТЫЕ НИТИ (обновляй по id; одинаковые персонажи не означают одинаковую цель):\n' +
+      openThreads.map((t) => `[id:${t.id}] ${t.title}${t.progress ? ' — ' + t.progress : ''}${t.notes ? '\n  Известно: ' + t.notes.slice(-400) : ''}`).join('\n')
     : '';
   if (closedThreads.length) {
     threadsNote += '\n\nЗАКРЫТЫЕ НИТИ (не заводи заново): ' +
-      closedThreads.map((t) => `${t.title} (${t.status === 'done' ? 'решена' : 'упущена'})`).join('; ');
+      closedThreads.map((t) => `[id:${t.id}] ${t.title} (${t.status === 'done' ? 'решена' : 'упущена'})`).join('; ');
   }
   // Безымянные: если во фрагменте может прозвучать имя, показываем их целиком —
   // внешность, описание, где виделись, — и предыдущий фрагмент. Иначе связать
@@ -534,7 +537,7 @@ export async function syncState(state, apiKey, narration, journal = [], { model 
     }
   }
 
-  const chronNote = chronicleForSync(state.events || [], state.scene);
+  const chronNote = chronicleForSync(state.events || [], state.scene, { recentText: `${action || ''}\n${narration}` });
   const codexNote = codexIndex(state);
   const archived = (state.npcs || []).filter((n) => n.archived).map((n) => n.name);
   const archiveNote = archived.length ? `\n\nВ АРХИВЕ (вернётся сам, если снова появится — просто npc по имени): ${archived.join(', ')}` : '';

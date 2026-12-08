@@ -5,7 +5,7 @@ import { readPower, readBody, POWER_KINDS } from './action-scale.js';
 import { statusCatalogOf } from './statuses.js';
 import { randomUUID } from 'node:crypto';
 import { normalizeScene, advanceClock, parseTimeHint, clockLabel, dayPart } from './scene.js';
-import { findSimilar, EVENT_TYPES, OUTCOMES, typeLabel, outcomeLabel } from './chronicle.js';
+import { EVENT_TYPES, OUTCOMES, typeLabel, outcomeLabel } from './chronicle.js';
 import { COMPETENCE } from './skills.js';
 import { adoptSkills, catalogOf, matchSkill, resolveHeroSkill, skillBlock, talentsOf, ATTRIBUTES, ATTR_MIN, ATTR_MAX, ATTR_BUDGET, attrId, attrValue, normalizeAttrs, attrsLine } from './skillset.js';
 import { addXp, nextLevel, LEVELS } from './progress.js';
@@ -150,16 +150,18 @@ export const TOOL_DEFINITIONS = [
       description:
         'Сюжетная нить — цель, загадка или конфликт, который тянется через сцены. ' +
         'open — завести, когда появилась; update — продвинулась (progress) или новое узнано (notes); ' +
-        'done/failed — закрыть. По названию; такое же название — та же нить.',
+        'done/failed — закрыть. Существующую нить меняй по id; без id допустимо только точное название. ' +
+        'Разгаданную загадку закрой; возникшее из неё поручение открой отдельной нитью.',
       parameters: {
         type: 'object',
         properties: {
           action: { type: 'string', enum: ['open', 'update', 'done', 'failed'] },
+          id: { type: 'string', description: 'ID существующей нити из списка. Для update/done/failed предпочитай id.' },
           title: { type: 'string', description: 'Короткое название: "Найти сестру", "Долг гильдии", "Что скрывает Марта".' },
           progress: { type: 'string', description: 'Где сейчас, одной фразой: "узнал, что она в северном блоке".' },
           notes: { type: 'string', description: 'Что известно, зацепки. Дописывается.' },
         },
-        required: ['action', 'title'],
+        required: ['action'],
       },
     },
   },
@@ -176,14 +178,14 @@ export const TOOL_DEFINITIONS = [
       parameters: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['add', 'close', 'update'], description: 'add — записать; close — больше не в силе; update — поправить текст/срок.' },
+          action: { type: 'string', enum: ['add', 'close', 'update'], description: 'add — новый факт; close — больше не в силе; update — поправить текст/срок или дополнить знания.' },
           id: { type: 'string', description: 'Для close/update: номер записи из хроники, например "#4".' },
           type: { type: 'string', enum: EVENT_TYPES },
           text: { type: 'string', description: 'add: факт одной фразой ("Альберт обещал Роланду вернуть меч до зимы"). update: новый текст. close: можно не указывать, если есть id.' },
           when: { type: 'string', description: 'Для plan/обещаний со сроком: когда, словами по часам истории ("в полдень", "завтра вечером", "через 2 часа", "18:00").' },
           outcome: { type: 'string', enum: OUTCOMES, description: 'Для close: done — исполнено/состоялось, broken — нарушено/сорвано, past — прошло само или отменено.' },
-          participants: { type: 'array', items: { type: 'string' }, description: 'Кто участвует (имена героя и НПС).' },
-          known_by: { type: 'array', items: { type: 'string' }, description: 'Кто об этом ЗНАЕТ. Важно для лжи и тайн: если соврали герою — герой НЕ знает правды. По умолчанию — участники.' },
+          participants: { type: 'array', items: { type: 'string' }, description: 'Полный список участников события. При update заменяется; участие само по себе не добавляет знание.' },
+          known_by: { type: 'array', items: { type: 'string' }, description: 'Кто знает правду. При update/close дополняет прежних знающих: укажи тех, кто узнал в тексте. Для нового факта по умолчанию — участники и активный герой.' },
         },
         required: ['action'],
       },
@@ -355,46 +357,36 @@ function coerceNumber(value) {
 const LORE_TOOLS = ['record_lore'];
 const THREAD_TOOLS = ['thread'];
 
-// Нити ищем не по точному названию, а по смыслу: модель легко переформулирует
-// «Найти сестру» в «Поиски сестры Анны», и без этого плодились бы дубли.
-// Служебные глаголы и вопросительные слова не считаются: «Найти сестру» и
-// «Найти убийцу» — разные нити, хотя слово «найти» общее.
-const THREAD_STOP = /^(найти|найди|узнат|выясн|спаст|добыт|верну|понят|раскр|разоб|помоч|что|кто|где|куда|почем|зачем|скрыв|тайна|тайну|дело|задан|поиск|поиски)$/;
-function threadStems(title) {
-  return String(title || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/)
-    .filter((w) => w.length >= 4).map((w) => w.slice(0, 5)).filter((w) => !THREAD_STOP.test(w));
-}
-function findThread(threads, title) {
-  const k = String(title).trim().toLowerCase();
-  const exact = threads.find((x) => x.title.trim().toLowerCase() === k);
-  if (exact) return exact;
-  const a = threadStems(title);
-  if (!a.length) return null;
-  let best = null; let bestScore = 0;
-  for (const t of threads) {
-    const b = threadStems(t.title);
-    if (!b.length) continue;
-    const common = a.filter((w) => b.includes(w)).length;
-    const score = common / Math.min(a.length, b.length);
-    if (score > bestScore) { bestScore = score; best = t; }
+// Для записи состояния — только точная идентичность, не похожесть слов.
+const memoryKey = (text) => String(text || '').trim().toLowerCase().replace(/\s+/g, ' ');
+const cleanNames = (names) => {
+  const unique = new Map();
+  for (const n of names) {
+    const name = String(n).trim();
+    if (name && !unique.has(memoryKey(name))) unique.set(memoryKey(name), name);
   }
-  return bestScore >= 0.5 ? best : null;
+  return [...unique.values()];
+};
+function addKnowledge(target, names) {
+  if (Array.isArray(names)) target.knownBy = cleanNames([...(target.knownBy || []), ...names]);
 }
 
 function executeThreadTool(args, state) {
   const title = String(args?.title || '').trim();
   const action = String(args?.action || 'update');
-  if (!title) return 'Ошибка: у нити нужно название.';
+  const id = String(args?.id || '').trim();
   if (!Array.isArray(state.threads)) state.threads = [];
-  let t = findThread(state.threads, title);
+  if (!['open', 'update', 'done', 'failed'].includes(action)) return 'Ошибка: неизвестное действие с нитью.';
+  const matches = id ? state.threads.filter((t) => t.id === id)
+    : state.threads.filter((t) => title && memoryKey(t.title) === memoryKey(title));
+  if (matches.length > 1) return 'Ошибка: несколько нитей с таким названием. Укажи точный id из списка.';
+  let t = matches[0];
   let note = '';
-
   if (!t) {
-    if (action === 'done' || action === 'failed') return `Нити «${title}» нет — закрывать нечего.`;
+    if (id || action !== 'open') return 'Ошибка: нить не найдена — закрывать нечего или нечего обновлять. Укажи id из списка; новую цель заведи через open с title.';
+    if (!title) return 'Ошибка: у новой нити нужно название (title).';
     t = { id: randomUUID(), title, status: 'open', progress: '', notes: '', openedTurn: state.turn || 0 };
     state.threads.push(t);
-  } else if (t.title.trim().toLowerCase() !== title.toLowerCase()) {
-    note = action === 'done' || action === 'failed' ? ` (по названию «${title}»)` : ` (совпала с существующей «${t.title}» — дубль не создан)`;
   }
   if (args.progress !== undefined && String(args.progress).trim()) t.progress = String(args.progress).trim();
   if (args.notes !== undefined) {
@@ -436,9 +428,11 @@ function executeEventTool(args, state) {
     if (a.id !== undefined && a.id !== null && String(a.id).trim()) {
       target = findEventById(state.events, a.id);
       if (!target) return `Ошибка: записи ${a.id} в хронике не найдено — сверь номер.`;
-    } else if (text) target = findSimilar(state.events, text);
-    if (!target) return text ? 'Похожей записи нет — закрывать нечего. Укажи id (#номер из хроники).' : 'Ошибка: укажи id записи (#номер из хроники).';
+    }
+    if (!target) return 'Ошибка: укажи id записи (#номер из хроники); похожий текст не определяет запись.';
     if (target.locked) return `Запись «${target.text}» закреплена игроком — не меняю.`;
+    if (Array.isArray(a.participants)) target.participants = cleanNames(a.participants);
+    addKnowledge(target, a.known_by);
     // update с исходом — модели так закрывают запись («встреча сорвалась»): закрываем,
     // заодно принимая новый текст. Раньше исход молча терялся и запись висела открытой.
     if (action === 'update' && OUTCOMES.includes(a.outcome)) {
@@ -459,14 +453,16 @@ function executeEventTool(args, state) {
     return `Поправлено: «${target.text}»${target.when ? ` (когда: ${target.when})` : ''}.`;
   }
   if (!text) return 'Ошибка: у записи нужен текст.';
-  const similar = findSimilar(state.events, text);
+  // Только дословный повтор действующей записи с тем же сроком/типом — дубль.
+  // Переформулировки и противоположные утверждения нельзя сливать автоматически.
+  const matches = state.events.filter((e) => e.status === 'open' && memoryKey(e.text) === memoryKey(text)
+    && (a.type === undefined || e.type === a.type) && memoryKey(e.when) === memoryKey(when));
+  if (matches.length > 1) return 'Ошибка: несколько одинаковых фактов. Укажи id и action:update для нужной записи.';
+  const similar = matches[0];
   if (similar) {
     if (similar.locked) return `Уже есть (закреплено): «${similar.text}».`;
-    // Уточнение того же факта: обновляем участников и знание, текст не трогаем.
-    const addNames = (arr, more) => { for (const n of more || []) { const k = String(n).trim(); if (k && !arr.some((x) => x.toLowerCase() === k.toLowerCase())) arr.push(k); } };
-    addNames(similar.participants, a.participants);
-    addNames(similar.knownBy, a.known_by);
-    if (when && !similar.when) { similar.when = when; if (state.scene) similar.at = { day: state.scene.day, minute: state.scene.minute }; }
+    if (Array.isArray(a.participants)) similar.participants = cleanNames([...(similar.participants || []), ...a.participants]);
+    addKnowledge(similar, a.known_by);
     return `Уже записано: «${similar.text}» — дубль не создан.`;
   }
   const participants = Array.isArray(a.participants) ? a.participants.map((x) => String(x).trim()).filter(Boolean) : [];
