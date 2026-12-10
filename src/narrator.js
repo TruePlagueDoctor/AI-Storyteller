@@ -1,3 +1,4 @@
+import { INFLUENCE_TOOL, influenceEnabled, influenceRules, influenceContext, influencePenalty, resolveInfluence } from './influence.js';
 // Шаг рассказа: системный промт рассказчика (мир, сцена, герои, НПС, хроника,
 // лорбук) и сам запрос — с броском кубика, если он включён.
 
@@ -314,6 +315,7 @@ function narratorToolsLine(state) {
   const look = hasCodex(state);
   const scale = dice && state.scaleEnabled ? ' Для силового действия, полёта, прохода сквозь материю или прикосновения к бестелесному вызови roll_check даже при очевидном исходе. Для переговоров и обходных планов используй обычное.' : '';
   const how = scale + ' Вызывай штатным вызовом инструмента до того, как писать сцену, а не текстом: никаких тегов invoke/function/tool_call и служебной разметки в рассказе. Других инструментов у тебя нет.';
+  if (influenceEnabled(state)) return 'Инструменты: roll_check — проверка действия; influence_check — сопротивление влиянию на героя' + (look ? '; codex_lookup — чтение кодекса' : '') + '.' + how;
   if (dice && look) return 'У тебя два инструмента: roll_check — проверка, когда исход действия героя не предрешён, и codex_lookup — прочитать статью кодекса перед описанием.' + how;
   if (dice) return 'У тебя один инструмент: roll_check — проверка, когда исход действия героя не предрешён.' + how;
   if (look) return 'У тебя один инструмент: codex_lookup — прочитать статью кодекса перед описанием.' + how;
@@ -397,6 +399,8 @@ export function storyPromptSections(state, { withTools = false, layout = 'classi
   }
   add('Кодекс мира', codexBlock(state), true);
   add('Нити', threadsBlock(state), true);
+  add('Влияние', influenceContext(state), true);
+  add('Правила влияния', influenceRules(state));
   const chron = chronicleBlock(state.events || [], {
     sceneNames: [
       ...partyOf(state).map((c) => c.name),
@@ -467,7 +471,8 @@ export function storyPromptSections(state, { withTools = false, layout = 'classi
     'Рана — какая и насколько серьёзна; трата — сколько заплачено; предмет — израсходован, сломан, отдан или подобран; ' +
     'отдых и лечение — что именно восстановило силы. Не цифрами из листа, а ясными словами в тексте сцены.\n\n' +
     'ГЕРОЙ ПРИНАДЛЕЖИТ ИГРОКУ:\n' +
-    '• Решения, слова, мысли и чувства героя задаёт игрок. Заявленное действие разыгрывай — заявленную реплику можно развернуть в прямую речь, — ' +
+    (influenceEnabled(state) ? '• Осознанные решения героя задаёт игрок; чувства и ограниченные реакции определяются правилами влияния и результатом influence_check.\n' : '• Решения, слова, мысли и чувства героя задаёт игрок.\n') +
+    '• Заявленное действие разыгрывай — заявленную реплику можно развернуть в прямую речь, — ' +
     'но не добавляй герою новых решений, обещаний, признаний и поступков, которых игрок не заявлял.\n' +
     '• Не проматывай за игрока выбор: дошёл до развилки или опасности — остановись там, а не решай за него и не описывай, чем всё кончилось.\n' +
     '• Игрок вправе заняться своим: зацепки по нитям предлагай, но не тяни его к ним силой и не наказывай за отказ.\n\n' +
@@ -590,6 +595,7 @@ function rollToolFor(state) {
     skill: { type: 'string', enum: catalog.map((x) => x.name),
       description: 'Навык из списка, под который подходит действие (характеристику и уровень героя код подставит сам): ' + catalogLines(catalog) + '.' },
   };
+  if (influenceEnabled(state)) props.against_influence = { type: 'string', description: 'id действующего давления, только если действие прямо против его побуждения. Даёт −2. При потере контроля сначала influence_check resist.' };
   if (state.scaleEnabled) Object.assign(props, scaleSchema(state, partyOf(state)));
   if (gifts.length) {
     props.talent = { type: 'string', description: 'Особый талант героя, если действие — именно его применение (название точно из списка): ' +
@@ -613,6 +619,9 @@ export async function narrate(state, apiKey, withTools, { allowDice = true, jour
   let finishReason = null;
   const rolls = [];
   const applications = new Map();
+  const influenceAttempts = new Map();
+  const influenceWorld = { ...state, characters: state.characters.map(c => ({ ...c, blocks: structuredClone(c.blocks || []) })) };
+  const influence = allowDice && influenceEnabled(state);
   // Преграда становится известна миру только после успешного ответа модели.
   const scaleWorld = { npcs: state.npcs, scaleBarriers: [...(state.scaleBarriers || [])] };
   const knownCount = scaleWorld.scaleBarriers.length;
@@ -627,6 +636,7 @@ export async function narrate(state, apiKey, withTools, { allowDice = true, jour
     let tools;
     if (withTools) tools = dice ? [...toolsFor(state), rollToolFor(state)] : toolsFor(state);
     else if (dice) tools = [rollToolFor(state)];
+    if (influence) tools = [...(tools || []), INFLUENCE_TOOL];
     if (lookup) tools = [...(tools || []), LOOKUP_TOOL];
 
     const data = await callOpenRouter({
@@ -663,7 +673,12 @@ export async function narrate(state, apiKey, withTools, { allowDice = true, jour
     // Исполнить вызов инструмента рассказчика: бросок, чтение кодекса или (в однопроходном режиме) запись в лист.
     const runTool = (name, args) => {
       let result;
-      if (name === 'codex_lookup') {
+      if (name === 'influence_check') {
+        if (!influence) return 'Влияние отключено в этом ходе.';
+        const r = resolveInfluence(influenceWorld, args, influenceAttempts);
+        if (r.roll) rolls.push(r.roll);
+        return r.text;
+      } else if (name === 'codex_lookup') {
         const r = lookupCodex(state, args.titles ?? args.title);
         for (const id of r.found) codexSeen.add(id);
         lookups.push(...(Array.isArray(args.titles) ? args.titles : [args.titles ?? args.title]).filter(Boolean).map(String));
@@ -692,6 +707,10 @@ export async function narrate(state, apiKey, withTools, { allowDice = true, jour
         const cm = competenceMod(targetNpc, skillName);
         if (cm.mod) { tm.mod += cm.mod; tm.reasons = [...tm.reasons, cm.reason]; }
         const sm = statusRollMod(statusCatalogOf(state), character);
+        let im;
+        try { im = influencePenalty(influenceWorld, influenceWorld.characters.find(c => c.id === character.id), args.against_influence); }
+        catch (e) { return 'Ошибка: ' + e.message; }
+        sm.mod += im.mod; sm.reasons.push(...im.reasons);
         const roll = () => rollCheck({
           character, skill: args.skill, talent: args.talent, catalog, difficulty: args.difficulty,
           traitMod: tm.mod + sm.mod,
@@ -735,7 +754,7 @@ export async function narrate(state, apiKey, withTools, { allowDice = true, jour
       if (withTools) { applyLeakedCalls(msg.content, state); break; }
       // Вызов броска или кодекса «утёк» в текст (так бывает у DeepSeek): исполняем его, результат отдаём модели
       // обычным сообщением и просим дописать сцену — иначе бросок пропал бы, а рассказ оборвался на разметке.
-      const leaked = parseLeakedToolCalls(msg.content).filter((c) => c.name === 'roll_check' || (c.name === 'codex_lookup' && lookup));
+      const leaked = parseLeakedToolCalls(msg.content).filter((c) => (c.name === 'influence_check' && influence) || c.name === 'roll_check' || (c.name === 'codex_lookup' && lookup));
       if (!leaked.length || round >= rounds - 1) break;
       const results = leaked.map((c) => runTool(c.name, c.args));
       messages[messages.length - 1] = { role: 'assistant', content: stripToolMarkup(msg.content) || '…' };
@@ -790,6 +809,12 @@ export async function narrate(state, apiKey, withTools, { allowDice = true, jour
   for (const barrier of scaleWorld.scaleBarriers.slice(knownCount)) {
     const saved = state.scaleBarriers ||= [];
     if (!saved.some((b) => b.name.toLowerCase() === barrier.name.toLowerCase())) saved.push(barrier);
+  }
+  if (influence && narration) {
+    for (const c of state.characters) {
+      const staged = influenceWorld.characters.find(x => x.id === c.id);
+      if (staged) c.blocks = [...c.blocks.filter(b => !b.influence), ...staged.blocks.filter(b => b.influence)];
+    }
   }
   return { narration, rolls, truncated: finishReason === 'length', codexSeen, lookups };
 }

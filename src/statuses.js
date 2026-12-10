@@ -96,6 +96,7 @@ export function advanceStatuses(state) {
     const keep = [];
     for (const b of c.blocks || []) {
       if (b.type !== 'status') { keep.push(b); continue; }
+      if (b.influence && (b.locked || b.descLocked)) { keep.push(b); continue; }
       const { tick } = statusEffects(catalog, b);
       const def = findStatusDef(catalog, b.name);
       if (tick && tick.stat) {

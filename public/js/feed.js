@@ -22,6 +22,11 @@ function makeEntryEl(role, text, index, entry) {
         chip.appendChild(info);
         if (!r.roll) { chip.append(' · ' + r.outcome); div.appendChild(chip); continue; }
       }
+      if (r.influence) {
+        const detail = document.createElement('span');
+        detail.textContent = `${r.influence.source}: ${r.influence.reason} · Побуждение: ${r.influence.impulse} · Окончание: ${r.influence.endsWhen}`;
+        chip.appendChild(detail);
+      }
       const label = document.createElement('span');
       label.className = 'roll-label';
       label.textContent = `${r.talent ? r.talent : r.skill}${r.attr ? ` (${r.attr})` : ''} · ${r.difficulty}`;

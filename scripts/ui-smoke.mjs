@@ -31,7 +31,7 @@ stack.handlers.sync = () => reply('', [
   call('block', { type: 'status', name: 'Отравлен' }),
   call('thread', { action: 'open', title: 'Попасть в город' }),
 ]);
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.UI_CHROMIUM_PATH || undefined });
 try {
   for (const viewport of [{ width: 1400, height: 900, name: 'desktop' }, { width: 390, height: 844, name: 'mobile' }]) {
     console.log(`Экран ${viewport.name}:`);
@@ -203,6 +203,22 @@ try {
     if ((await stack.api('GET', '/api/state')).data.pace !== 'driven') errors.push(`[${viewport.name}] темп не сохранился`);
     await stack.api('POST', '/api/settings', { pace: 'calm' });
     step('темп истории: спокойный по умолчанию, переключается');
+
+    await page.click('#settingsBtn');
+    await page.waitForSelector('#settingsModal:not([hidden])');
+    await page.click('.settings-nav button[data-target="set-rules"]');
+    if (await page.inputValue('#influenceModeInput') !== 'author') errors.push(`[${viewport.name}] влияние включено без выбора игрока`);
+    await page.selectOption('#influenceModeInput', 'control');
+    await page.click('#settingsSave');
+    await page.waitForSelector('#settingsModal', { state: 'hidden' });
+    if ((await stack.api('GET', '/api/state')).data.influenceMode !== 'control') errors.push(`[${viewport.name}] режим влияния не сохранился`);
+    await page.click('#settingsBtn');
+    await page.waitForSelector('#settingsModal:not([hidden])');
+    if (await page.inputValue('#influenceModeInput') !== 'control') errors.push(`[${viewport.name}] режим влияния не восстановился в настройках`);
+    await page.click('#settingsCancel');
+    await stack.api('POST', '/api/settings', { influenceMode: 'author' });
+    step('влияние на героя: выбор режима сохраняется');
+
 
     // Характеристики и навыки: полоска на листе, редактор героя, досье, список навыков в настройках.
     const skHero = (await stack.api('GET', '/api/state')).data;

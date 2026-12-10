@@ -100,5 +100,5 @@ test('модель или провайдер не умеют инструмен�
     reply('', [call('nothing', {})])]);
   const out = await runTurn({ state: st, apiKey: 'k' });
   assert.match(out.narration, /Замок старый/);
-  assert.match(out.toolsNote || '', /без бросков и кодекса/);
+  assert.match(out.toolsNote || '', /без новых бросков, проверок влияния и чтения кодекса/);
 });

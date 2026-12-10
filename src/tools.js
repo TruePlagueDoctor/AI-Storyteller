@@ -1018,6 +1018,7 @@ export function executeTool(name, args, state) {
     }
   }
 
+  if (idx !== -1 && blocks[idx].influence) return 'Влияние ведёт движок: не меняй через block. Сопротивление или прекращение причины учитываются influence_check в проходе рассказчика.';
   if (idx !== -1 && blocks[idx].locked) {
     return `Блок "${blocks[idx].name}" закреплён игроком — менять и удалять его нельзя. Оставь как есть.`;
   }

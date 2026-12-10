@@ -171,6 +171,7 @@ async function openSettings() {
     const barriers = (s.scaleBarriers || []).map((b) => b.name + ' | ' + b.tier).join('\n');
     $('scaleBarrierText').value = barriers;
     $('scaleBarrierText').dataset.loaded = barriers;
+    $('influenceModeInput').value = s.influenceMode || 'author';
     $('diceEnabledInput').checked = s.diceEnabled !== false;
     $('autoSummarizeInput').checked = s.autoSummarize !== false;
     $('sdUrlInput').value = s.sdUrl || 'http://127.0.0.1:7860';
@@ -257,6 +258,7 @@ async function saveSettings() {
         scaleEnabled: $('scaleEnabledInput').checked,
         scaleBarrierText: $('scaleBarrierText').value === $('scaleBarrierText').dataset.loaded ? undefined : $('scaleBarrierText').value,
         diceEnabled: $('diceEnabledInput').checked,
+        influenceMode: $('influenceModeInput').value,
         autoSummarize: $('autoSummarizeInput').checked,
         historyKeep: $('historyKeepInput').value,
         summary: $('summaryInput').value,
