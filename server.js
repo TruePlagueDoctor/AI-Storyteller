@@ -108,6 +108,7 @@ function publicState() {
     narration: s.narration,
     pace: s.pace === 'driven' ? 'driven' : 'calm',
     scaleEnabled: s.scaleEnabled === true,
+    influenceMode: s.influenceMode || 'author',
     scaleBarriers: s.scaleBarriers || [],
     skillCatalog: catalogOf(s),
     skillCatalogText: catalogToText(catalogOf(s)),

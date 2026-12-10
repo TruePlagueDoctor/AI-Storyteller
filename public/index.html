@@ -286,6 +286,14 @@
           <textarea id="scaleBarrierText" rows="3" placeholder="Решётка северных ворот | 2"></textarea>
           <span class="field-hint">Название с местом и ступень через |. От 0 (обычная) до 3 (божественная). Новые преграды из игры появятся здесь.</span>
         </label>
+        <label class="field"><span class="field-label">Влияние на героя</span>
+          <select id="influenceModeInput">
+            <option value="author">Авторский — чувства и выбор за игроком</option>
+            <option value="pressure">Давление — чувства и побуждения, выбор за игроком</option>
+            <option value="control">Потеря контроля — возможны краткие вынужденные реакции</option>
+          </select>
+          <span class="field-hint">Требует включённых проверок броском. Сильное воздействие и серьёзный провал Воли могут вызвать потерю контроля. Причина, побуждение и срок видны в состояниях героя. Можно заявить сопротивление или вручную удалить состояние. Авторский режим снимает действующие влияния.</span>
+        </label>
         <label class="field toggle-field">
           <input type="checkbox" id="diceEnabledInput" />
           <span class="toggle-text">

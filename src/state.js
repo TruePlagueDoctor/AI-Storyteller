@@ -1,3 +1,4 @@
+import { INFLUENCE_MODES, influenceEnabled } from './influence.js';
 // Хранилище игрового состояния. Один слот сохранения в data/save.json.
 // Одна история, несколько героев; у каждого героя свой лист блоков.
 
@@ -53,6 +54,7 @@ function emptyState() {
     statusCatalog: normalizeStatusCatalog(null),        // статусы с эффектами
     turn: 0,                // номер хода (для отслеживания устаревших карточек)
     loreAutoWrite: false,   // можно ли рассказчику дописывать лорбук
+    influenceMode: 'author',
     diceEnabled: true,      // проверки умений броском кубика
     messages: [],          // история для модели (без system): user/assistant/tool
     log: [],               // то, что показываем игроку
@@ -144,6 +146,7 @@ function migrate(s) {
   if (typeof out.directorNote !== 'string') out.directorNote = '';
   if (!DIFFICULTIES.includes(out.difficulty)) out.difficulty = 'normal';
   if (!NARRATIONS.includes(out.narration)) out.narration = 'second_ty';
+  if (!INFLUENCE_MODES.includes(out.influenceMode)) out.influenceMode = 'author';
   if (!PACES.includes(out.pace)) out.pace = 'calm';
   // Список навыков истории; умения, записанные до его появления, раскладываются по нему.
   if (!Array.isArray(out.skillCatalog) || !out.skillCatalog.length) out.skillCatalog = defaultCatalog();
@@ -1362,6 +1365,20 @@ export async function updateSettings({ systemPrompt, worldPrompt, scenarioPrompt
   if (rest.promptLayout === 'classic' || rest.promptLayout === 'cache') state.promptLayout = rest.promptLayout;
   if (rest.clichePhrases !== undefined) { const list = normalizeCliches(rest.clichePhrases); if (list) state.clichePhrases = list; }
   if (typeof diceEnabled === 'boolean') state.diceEnabled = diceEnabled;
+  if (INFLUENCE_MODES.includes(rest.influenceMode)) state.influenceMode = rest.influenceMode;
+  if (!influenceEnabled(state)) {
+    for (const c of state.characters) {
+      for (const b of c.blocks.filter(b => b.influence)) noteManual('block', b.id, {}, null, c.id);
+      c.blocks = c.blocks.filter(b => !b.influence);
+    }
+  } else if (state.influenceMode === 'pressure') {
+    for (const c of state.characters) for (const b of c.blocks.filter(b => b.influence?.control)) {
+      const before = deepCopy(b);
+      b.influence.control = false;
+      b.value = 'эмоциональное давление';
+      noteManual('block', b.id, before, b, c.id);
+    }
+  }
   if (typeof summary === 'string') state.summary = summary;
   if (typeof autoSummarize === 'boolean') state.autoSummarize = autoSummarize;
   if (historyKeep !== undefined) {
