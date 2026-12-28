@@ -317,6 +317,16 @@
           <span class="field-hint">Экономная дешевле: начало запроса и история не меняются от хода к ходу, и провайдер считает их по цене кэша. Сколько взято из кэша — видно в «Диагностике» у каждого запроса. Если рассказчик стал вести себя хуже — верни прежнюю.</span>
         </label>
         <label class="field">
+          <span class="field-label">Бюджет кодекса этой истории</span>
+          <select class="trait-cat" id="codexBudget"><option value="0">Авто · 1200, на старте 2400</option><option>800</option><option>1200</option><option>1800</option><option>2400</option></select>
+          <span class="field-hint">Примерно в токенах. Состав и сокращения видны в диагностике.</span>
+        </label>
+        <label class="field">
+          <span class="field-label">Состояние мира · экономная раскладка</span>
+          <select class="trait-cat" id="contextDepth"><option value="0">Перед текущим ходом</option><option value="1">На ход раньше</option><option value="2">На два хода раньше</option></select>
+          <span class="field-hint">При сдвиге назад меньше истории попадёт в кэш.</span>
+        </label>
+        <label class="field">
           <span class="field-label">Инструкция учётчика</span>
           <select id="syncPromptStyleInput" class="trait-cat" style="width:100%">
             <option value="technical">Техническая — алгоритм, карта «событие → инструмент», связки последствий</option>
@@ -604,6 +614,20 @@
           <input type="text" id="loreKeys" placeholder="гном, подгорный" />
           <span class="field-hint">Через запятую. Название ищется само; ключи — для других слов, по которым статью узнать. Падежи учитываются.</span>
         </label>
+        <details id="loreContext">
+          <summary class="field-label" style="cursor:pointer">Подача статьи рассказчику</summary>
+          <label class="field"><span class="field-label">Приоритет при нехватке места</span>
+            <select class="trait-cat" id="lorePriority"><option value="0">Фоновый</option><option value="1">Обычный</option><option value="2">Высокий</option></select>
+          </label>
+          <label class="field"><span class="field-label">Удерживать после упоминания, ходов</span>
+            <input id="loreSticky" type="number" min="0" max="12" value="0">
+            <span class="field-hint">0 — обычный поиск. 1–12 — запрашивать подробности, пока упоминание есть в видимой истории.</span>
+          </label>
+          <div class="field"><span class="field-label">Связанные статьи</span>
+            <span class="field-hint">До 12 прямых связей. Подключаются при активной статье в пределах бюджета.</span>
+            <div id="loreLinks" style="max-height:10rem;overflow:auto;overflow-wrap:anywhere"></div>
+          </div>
+        </details>
         <label class="field toggle-field">
           <input type="checkbox" id="loreAlways" />
           <span class="toggle-text">

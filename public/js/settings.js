@@ -165,6 +165,8 @@ async function openSettings() {
     $('stateSyncInput').checked = s.stateSync !== false;
     $('loreAutoWriteInput').checked = s.loreAutoWrite === true;
     $('syncPromptStyleInput').value = s.syncPromptStyle === 'legacy' ? 'legacy' : 'technical';
+    $('codexBudget').value = s.codexBudget || 0;
+    $('contextDepth').value = s.contextDepth || 0;
     $('promptLayoutInput').value = s.promptLayout === 'classic' ? 'classic' : 'cache';
     $('scaleEnabledInput').checked = !!s.scaleEnabled;
     $('scaleBarrierField').hidden = !s.scaleEnabled;
@@ -254,6 +256,8 @@ async function saveSettings() {
         stateSync: $('stateSyncInput').checked,
         loreAutoWrite: $('loreAutoWriteInput').checked,
         syncPromptStyle: $('syncPromptStyleInput').value,
+        codexBudget: Number($('codexBudget').value),
+        contextDepth: Number($('contextDepth').value),
         promptLayout: $('promptLayoutInput').value,
         scaleEnabled: $('scaleEnabledInput').checked,
         scaleBarrierText: $('scaleBarrierText').value === $('scaleBarrierText').dataset.loaded ? undefined : $('scaleBarrierText').value,

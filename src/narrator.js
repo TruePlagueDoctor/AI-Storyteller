@@ -375,7 +375,14 @@ export function storyMessages(state, opts = {}, notes = []) {
   const extra = notes.filter(Boolean).join('\n');
   if (last && last.role === 'user' && typeof last.content === 'string') {
     let content = last.content;
-    if (late) content = `${late}\n\nХОД ИГРОКА:\n${content}`;
+    if (late) {
+      // Сдвигаем только в копии запроса, сохраняя пары вызовов инструментов.
+      const users = messages.filter(m => m.role === 'user' && !m.ooc && typeof m.content === 'string');
+      const target = users.at(-1 - (state.contextDepth || 0)) || users[0] || last;
+      const prefix = late + '\n\nХОД ИГРОКА:\n';
+      if (target === last) content = prefix + content;
+      else target.content = prefix + target.content;
+    }
     if (extra) content += `\n\n${extra}`;
     messages[messages.length - 1] = { ...last, content };
   } else if (late) {
