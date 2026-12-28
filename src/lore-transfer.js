@@ -18,7 +18,7 @@ function portable(raw, index) {
     if (!ok) throw new LoreFormatError(`Статья №${index + 1}: проверьте поле «${field}».`);
   }
   check(object(raw) && typeof raw.title === 'string' && raw.title.trim(), 'title');
-  const data = {};
+  const data = raw.contextRule ? { contextRule: raw.contextRule } : {};
   for (const k of TEXT) if (raw[k] !== undefined) { check(typeof raw[k] === 'string', k); data[k] = raw[k]; }
   for (const k of FLAGS) if (raw[k] !== undefined) { check(typeof raw[k] === 'boolean', k); data[k] = raw[k]; }
   if (raw.id != null) { check(typeof raw.id === 'string' && /^[\w-]+$/.test(raw.id), 'id'); data.id = raw.id; }

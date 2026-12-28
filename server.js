@@ -18,6 +18,7 @@ import {
 import { runTurn, afterSync } from './src/turn.js';
 import { planSummary, computeSummary, applySummary } from './src/summary.js';
 import { catalogOf, catalogToText, SKILL_PRESETS, ATTRIBUTES } from './src/skillset.js';
+import { renderCodex as inspectCodex } from './src/codex.js';
 import { storyPromptSections, storyRequestParts, promptLayoutOf } from './src/narrator.js';
 import { syncNarration, resyncNarration } from './src/sync.js';
 import { replayRequest, requestsInFlight, cancelTurnRequests, resetTurnCancel } from './src/llm.js';
@@ -117,7 +118,7 @@ function publicState() {
     stateSync: s.stateSync,
     loreAutoWrite: s.loreAutoWrite,
     syncPromptStyle: s.syncPromptStyle || 'technical',
-    promptLayout: promptLayoutOf(s),
+    promptLayout: promptLayoutOf(s), codexBudget: s.codexBudget || 0, contextDepth: s.contextDepth || 0,
     clichePhrases: s.clichePhrases || [],
     diceEnabled: s.diceEnabled,
     summary: s.summary,
@@ -163,7 +164,7 @@ app.get('/api/prompt/breakdown', (_req, res) => {
   const total = sections.reduce((a, s) => a + s.tokens, 0);
   const live = (state.npcs || []).filter((n) => !n.archived).length;
   res.json({
-    total, sections,
+    total, sections, codex: inspectCodex(state),
     counts: { npcs: live, archived: (state.npcs || []).length - live, events: (state.events || []).length, lore: (state.lorebook || []).length,
       summaryWords: String(state.summary || '').split(/\s+/).filter(Boolean).length, historyKeep: state.historyKeep, turn: state.turn },
   });

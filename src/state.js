@@ -1019,7 +1019,7 @@ export async function appendImportedLore(entries) {
   }
 }
 
-export async function addLoreEntry({ title, keys, content, always, kind, brief, fields, relations } = {}) {
+export async function addLoreEntry({ title, keys, content, always, kind, brief, fields, relations, contextRule } = {}) {
   const entry = normalizeEntry({
     title: (title || 'Без названия').trim(),
     keys: normalizeKeys(keys),
@@ -1027,7 +1027,7 @@ export async function addLoreEntry({ title, keys, content, always, kind, brief, 
     always: always === true,
     enabled: true,
     author: 'player',
-    kind, brief, fields, relations,
+    kind, brief, fields, relations, ...(contextRule ? { contextRule } : {}),
   });
   state.lorebook.push(entry);
   noteManual('lore', entry.id, null, entry);
@@ -1035,7 +1035,7 @@ export async function addLoreEntry({ title, keys, content, always, kind, brief, 
   return entry;
 }
 
-export async function updateLoreEntry(id, { title, keys, content, always, enabled, kind, brief, briefAuto, fields, relations } = {}) {
+export async function updateLoreEntry(id, { title, keys, content, always, enabled, kind, brief, briefAuto, fields, relations, contextRule } = {}) {
   const e = state.lorebook.find((x) => x.id === id);
   if (!e) throw new Error('Запись не найдена.');
   const before = deepCopy(e);
@@ -1051,6 +1051,7 @@ export async function updateLoreEntry(id, { title, keys, content, always, enable
       noteManual('lore', x.id, was, x);
     }
   }
+  if (contextRule) e.contextRule = contextRule;
   if (keys !== undefined) e.keys = normalizeKeys(keys);
   if (typeof content === 'string') e.content = content;
   if (typeof always === 'boolean') e.always = always;
@@ -1362,6 +1363,8 @@ export async function updateSettings({ systemPrompt, worldPrompt, scenarioPrompt
   if (typeof stateSync === 'boolean') state.stateSync = stateSync;
   if (typeof loreAutoWrite === 'boolean') state.loreAutoWrite = loreAutoWrite;
   if (rest.syncPromptStyle === 'legacy' || rest.syncPromptStyle === 'technical') state.syncPromptStyle = rest.syncPromptStyle;
+  if ([0, 800, 1200, 1800, 2400].includes(rest.codexBudget)) state.codexBudget = rest.codexBudget;
+  if ([0, 1, 2].includes(rest.contextDepth)) state.contextDepth = rest.contextDepth;
   if (rest.promptLayout === 'classic' || rest.promptLayout === 'cache') state.promptLayout = rest.promptLayout;
   if (rest.clichePhrases !== undefined) { const list = normalizeCliches(rest.clichePhrases); if (list) state.clichePhrases = list; }
   if (typeof diceEnabled === 'boolean') state.diceEnabled = diceEnabled;

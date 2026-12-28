@@ -31,6 +31,15 @@ export const KIND_FIELDS = {
 const str = (v) => (v == null ? '' : String(v)).trim();
 const norm = (s) => str(s).toLowerCase().replace(/ё/g, 'е');
 
+export function contextRule(input) {
+  const links = Array.isArray(input?.links) ? input.links : [];
+  return {
+    priority: [0, 1, 2].includes(input?.priority) ? input.priority : 1,
+    sticky: Number.isInteger(input?.sticky) ? Math.min(12, Math.max(0, input.sticky)) : 0,
+    links: [...new Set(links.filter(id => typeof id === 'string' && id.length <= 128))].slice(0, 12),
+  };
+}
+
 export function normalizeEntry(raw = {}) {
   const kind = CODEX_KINDS.includes(raw.kind) ? raw.kind : 'other';
   const keys = Array.isArray(raw.keys) ? raw.keys : typeof raw.keys === 'string' ? raw.keys.split(',') : [];
@@ -45,6 +54,7 @@ export function normalizeEntry(raw = {}) {
     : [];
   return {
     ...raw,
+    ...(raw.contextRule ? { contextRule: contextRule(raw.contextRule) } : {}),
     id: raw.id || randomUUID(),
     title: str(raw.title) || 'Без названия',
     kind, brief: str(raw.brief), fields, relations,
@@ -161,7 +171,37 @@ export function selectCodex(state) {
     // Особые варианты существ в знакомство с миром не идут — только типовые.
     for (const e of book) if (order[e.kind] && !(e.kind === 'creature' && creatureParent(book, e))) pick(e, 'brief', order[e.kind], 'начало игры');
   }
-  return [...picked.values()].sort((a, b) => b.prio - a.prio);
+  // Recompute from the visible line so undo, edits and hero switches need no timers.
+  const turns = [];
+  for (let i = msgs.length - 1, count = 0; i >= 0 && count <= 12; i--) {
+    turns.push(norm(msgs[i].content));
+    if (msgs[i].role === 'user') { turns.push(null); count++; }
+  }
+  for (const e of book) {
+    if (e.kind === 'creature' && near.some(n => mentioned(e, norm([n.race, n.status].join(' ')))))
+      pick(e, 'full', 89, 'НПС рядом');
+    const sticky = contextRule(e.contextRule).sticky;
+    if (!sticky) continue;
+    let age = 0;
+    for (const text of turns) {
+      if (text === null) { if (++age > sticky) break; continue; }
+      if (mentioned(e, text)) {
+        pick(e, 'full', 82, 'удержание · осталось ходов: ' + (sticky - age));
+        break;
+      }
+    }
+  }
+  const byId = new Map(book.map(e => [e.id, e]));
+  // Only direct links of active articles. Snapshot before expanding cycles.
+  const roots = [...picked.values()].filter(x => x.prio >= 60);
+  for (const root of roots) {
+    for (const id of contextRule(root.entry.contextRule).links) {
+      const e = byId.get(id);
+      if (e && e !== root.entry) pick(e, 'full', 74, 'связь · ' + root.entry.title);
+    }
+  }
+  const score = x => x.prio + 110 * contextRule(x.entry.contextRule).priority;
+  return [...picked.values()].sort((a, b) => score(b) - score(a));
 }
 
 // Предубеждения: только пары народов, которые оба сейчас в сцене.
@@ -368,37 +408,69 @@ export function renderCodex(state) {
   const index = narratorIndex(state);
   const shown = new Set();
   if (!sel.length && !prejudice.length && !index) return { text: '', shown };
-  const budget = isOpening(state) ? OPENING_BUDGET_TOKENS : CODEX_BUDGET_TOKENS;
+  const budget = [800,1200,1800,2400].includes(state.codexBudget) ? state.codexBudget
+    : isOpening(state) ? OPENING_BUDGET_TOKENS : CODEX_BUDGET_TOKENS;
+  const details = [];
   const head = '=== КОДЕКС МИРА ===\nНароды, существа, фракции и места этого мира. Не противоречь им; подробности сверх написанного додумывай в том же духе.';
   let used = tok(head);
   const parts = [head];
-  if (index) { parts.push(index); used += tok(index); }
+  if (index && used + tok(index) + 1 <= budget) { parts.push(index); used += tok(index) + 1; }
   if (prejudice.length) {
     const p = 'Кто здесь как к кому относится (играй через поведение, не объявляй вслух):\n' + prejudice.join('\n');
-    parts.push(p); used += tok(p);
+    if (used + tok(p) + 1 <= budget) { parts.push(p); used += tok(p) + 1; }
   }
-  const dropped = [];
+
   const bookAll = (state.lorebook || []).filter((e) => e.enabled !== false).map((e) => (e.kind ? e : normalizeEntry(e)));
   const groups = magicGroups(bookAll);
   const families = creatureFamilies(bookAll);
   const live = activeGroups(state, groups);
+  // Резерв под пометку о пропусках и выжимки следующих статей.
+  const limit = budget - 14;
+  let remaining = sel.reduce((sum, x) => sum + tok(renderBrief(x.entry)) + 1, 0);
   for (const x of sel) {
     // Названия видов через запятую — только если полного списка этой группы в запросе не будет.
     const own = x.level === 'full' && x.entry.kind === 'magic' ? groups.get(norm(x.entry.title)) : null;
     const group = own && !live.includes(own) ? own : null;
     const fam = x.level === 'full' && x.entry.kind === 'creature' ? families.get(norm(x.entry.title)) : null;
-    const base = x.level === 'full' ? renderFull(x.entry, { parent: creatureParent(bookAll, x.entry) }) : null;
-    const withNames = base && group ? base + '\n' + groupList(group, false) : base && fam ? base + '\n' + variantList(fam, false) : null;
-    const full = withNames && used + tok(withNames) <= budget ? withNames : base; // названия видов — пока влезают
     const brief = renderBrief(x.entry);
-    if (full && used + tok(full) <= budget) { parts.push(full); used += tok(full); shown.add(x.entry.id); }
-    else if (used + tok(brief) <= budget) { parts.push(brief); used += tok(brief); shown.add(x.entry.id); }
-    else dropped.push(x.entry.title);
+    const parent = creatureParent(bookAll, x.entry);
+    const full = x.level === 'full' ? renderFull(x.entry, { parent, fieldMax: Infinity, textMax: Infinity }) : '';
+    const names = group ? groupList(group, false) : fam ? variantList(fam, false) : '';
+    remaining -= tok(brief) + 1;
+    const reserve = Math.min(remaining, Math.floor((limit - used) / 4));
+    let compact = '';
+    if (full && used + tok(full) + 1 > limit - reserve) {
+      // Сначала сокращаем поля, затем отдаём подробностям свободное место.
+      const fields = renderFull({ ...x.entry, content: '', brief: entryBrief(x.entry) }, { parent });
+      const room = Math.floor((limit - used - reserve - 1) * 3.2) - fields.length - 3;
+      compact = renderFull(x.entry, { parent, textMax: Math.max(600, room) });
+    }
+    const options = [[full, 'целиком'], [compact, 'сокращено'], [brief, 'выжимка']];
+    const [body, mode] = options.find(([v]) => v && used + tok(v) + 1 <= limit - (v === full && compact ? reserve : 0)) || ['', 'вне бюджета'];
+    const line = body && names && body !== brief && used + tok(body + '\n' + names) + 1 <= limit
+      ? body + '\n' + names : body;
+    if (line) {
+      parts.push(line);
+      used += tok(line) + 1;
+      shown.add(x.entry.id);
+    }
+    details.push({ title: x.entry.title, why: x.why, mode, tokens: tok(line), text: line });
   }
-  if (dropped.length) parts.push(`(не поместилось: ${dropped.slice(0, 12).join(', ')}${dropped.length > 12 ? '…' : ''})`);
-  // Списки видов групп «в деле» — сверх бюджета кодекса, у каждого свой предел.
-  for (const g of live) { parts.push(fittedGroupList(g)); for (const e of g.items) shown.add(e.id); }
-  return { text: parts.join('\n'), shown };
+  const omitted = details.filter(x => !x.text).length;
+  const notice = '(не поместилось статей: ' + omitted + ')';
+  if (omitted && used + tok(notice) + 1 <= budget) {
+    parts.push(notice);
+    used += tok(notice) + 1;
+  }
+  for (const g of live) {
+    let list = fittedGroupList(g);
+    if (used + tok(list) + 1 > budget) list = groupList(g, true, 0);
+    if (used + tok(list) + 1 > budget) continue;
+    parts.push(list);
+    used += tok(list) + 1;
+    for (const e of g.items) shown.add(e.id);
+  }
+  return { text: parts.join('\n'), shown, budget, details };
 }
 export const codexBlock = (state) => renderCodex(state).text;
 

@@ -145,6 +145,8 @@ function readLoreForm() {
     return m ? { to: m[1].trim(), text: m[2].trim() } : null;
   }).filter(Boolean);
   return { title: $('loreTitle').value.trim(), kind, brief: $('loreBrief').value.trim(), fields, relations,
+    contextRule: { priority: Number($('lorePriority').value), sticky: Number($('loreSticky').value),
+      links: [...$('loreLinks').querySelectorAll('input:checked')].map(x => x.value) },
     keys: $('loreKeys').value, content: $('loreContent').value, always: $('loreAlways').checked };
 }
 
@@ -160,6 +162,27 @@ function openLoreModal(entry) {
   $('loreKeys').value = entry ? (entry.keys || []).join(', ') : '';
   $('loreContent').value = entry ? entry.content : '';
   $('loreRelations').value = entry ? (entry.relations || []).map((r) => `${r.to}: ${r.text}`).join('\n') : '';
+  const rule = entry?.contextRule || {};
+  $('loreContext').open = false;
+  $('lorePriority').value = rule.priority ?? 1;
+  $('loreSticky').value = rule.sticky || 0;
+  const links = $('loreLinks');
+  links.replaceChildren();
+  for (const other of app.lorebook) {
+    if (other.id === editingLoreId) continue;
+    const label = document.createElement('label');
+    label.style.display = 'block';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = other.id;
+    input.checked = !!rule.links?.includes(other.id);
+    input.onchange = () => {
+      if (links.querySelectorAll('input:checked').length > 12) { input.checked = false; toast('Максимум 12 связей'); }
+    };
+    label.append(input, ' ' + other.title + (other.enabled === false ? ' · отключена' : ''));
+    links.append(label);
+  }
+  if (!links.childElementCount) links.textContent = 'Других статей пока нет.';
   $('loreAlways').checked = entry ? !!entry.always : false;
   renderLoreKindFields(kindSel.value, entry ? entry.fields || {} : {});
   $('loreDelete').style.display = entry ? '' : 'none';

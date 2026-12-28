@@ -184,6 +184,23 @@ async function showPromptBreakdown() {
     table.appendChild(row);
   }
   box.appendChild(table);
+  if (d.codex?.text) {
+    box.append(el('h3', 'diag-h', 'Кодекс · бюджет ≈ ' + d.codex.budget));
+    const show = (title, body) => {
+      const row = el('details', 'diag-sub');
+      row.style.overflowWrap = 'anywhere';
+      const summary = el('summary', '', title);
+      summary.style.cursor = 'pointer';
+      const text = el('div', '', body);
+      text.style.whiteSpace = 'pre-wrap';
+      row.append(summary, text);
+      box.append(row);
+    };
+    for (const x of d.codex.details) {
+      show([x.title, x.why, x.mode, '≈ ' + x.tokens].join(' · '), x.text || 'Для отдельной статьи не хватило места.');
+    }
+    show('Весь блок с оглавлением и группами', d.codex.text);
+  }
   const c = d.counts;
   box.appendChild(el('p', 'diag-sub', `НПС: ${c.npcs} (в архиве ${c.archived}) · записей хроники: ${c.events} · справочник мира: ${c.lore} · предыстория: ${c.summaryWords} слов · дословно держится ${c.historyKeep} сообщ.`));
   // Подсказки — только когда есть явный перекос.
