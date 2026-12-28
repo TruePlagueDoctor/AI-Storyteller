@@ -439,15 +439,19 @@ export function renderCodex(state) {
     remaining -= tok(brief) + 1;
     const reserve = Math.min(remaining, Math.floor((limit - used) / 4));
     let compact = '';
-    if (full && used + tok(full) + 1 > limit - reserve) {
+    // Для обычных заклинаний сохраняем компактное описание. Полный текст
+    // доступен через lookup, для приоритетных статей — сразу в запросе.
+    const shortMagic = x.entry.kind === 'magic' && contextRule(x.entry.contextRule).priority < 2;
+    if (full && shortMagic) compact = renderFull(x.entry, { parent });
+    else if (full && used + tok(full) + 1 > limit - reserve) {
       // Сначала сокращаем поля, затем отдаём подробностям свободное место.
       const fields = renderFull({ ...x.entry, content: '', brief: entryBrief(x.entry) }, { parent });
       const room = Math.floor((limit - used - reserve - 1) * 3.2) - fields.length - 3;
       compact = renderFull(x.entry, { parent, textMax: Math.max(600, room) });
     }
-    const options = [[full, 'целиком'], [compact, 'сокращено'], [brief, 'выжимка']];
+    const options = [[shortMagic && compact !== full ? '' : full, 'целиком'], [compact, 'сокращено'], [brief, 'выжимка']];
     const [body, mode] = options.find(([v]) => v && used + tok(v) + 1 <= limit - (v === full && compact ? reserve : 0)) || ['', 'вне бюджета'];
-    const line = body && names && body !== brief && used + tok(body + '\n' + names) + 1 <= limit
+    const line = body && names && mode !== 'выжимка' && used + tok(body + '\n' + names) + 1 <= limit
       ? body + '\n' + names : body;
     if (line) {
       parts.push(line);
