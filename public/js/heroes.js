@@ -154,7 +154,8 @@ function renderBlock(b, animate) {
     const bits = [];
     const rm = b.rollMod ?? def?.rollMod;
     const tk = b.tick ?? def?.tick;
-    if (rm) bits.push((rm > 0 ? '+' : '') + rm + ' к броскам');
+    if (rm) bits.push((rm > 0 ? '+' : '') + rm + (def?.skills?.length ? ' · ' + def.skills.join(', ') : ' к броскам'));
+    if (b.minutesLeft ?? def?.minutes) bits.push((b.minutesLeft ?? def.minutes) + ' мин');
     if (tk && tk.stat) bits.push(tk.stat + ' ' + (tk.delta > 0 ? '+' : '') + tk.delta + '/ход');
     if (b.duration != null) bits.push(b.duration + ' х.');
     if (bits.length) {

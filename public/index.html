@@ -41,7 +41,9 @@
         </div>
         <form class="composer" id="composer" autocomplete="off">
           <div class="composer-inner">
+            <div id="heroLines" hidden></div>
             <div class="composer-tools">
+              <button type="button" class="ooc-toggle" id="suggestLine" title="Получить варианты ответа в манере героя. Можно сначала написать намерение.">реплики</button>
               <button type="button" class="ooc-toggle" id="oocToggle" title="Писать рассказчику вне истории (не как персонаж)">вне истории</button>
               <button type="button" class="ooc-toggle" id="directorBtn" title="Куда вести историю — постоянное указание рассказчику">направление</button>
               <button type="button" class="ooc-toggle" id="scopeBtn" hidden title="У каждого героя своя лента. Нажми, чтобы показать ходы всех героев по порядку или вернуться к ленте этого героя."></button>
@@ -92,6 +94,7 @@
                 </div>
               </div>
             </div>
+            <div id="heroMood" hidden></div>
             <div class="sheet-list" id="sheet">
               <p class="sheet-empty" id="sheetEmpty">Здесь появятся состояния, предметы, характеристики и связи героя — рассказчик вписывает их по ходу истории.</p>
             </div>
@@ -285,6 +288,16 @@
         <label class="field" id="scaleBarrierField"><span class="field-label">Силовые преграды истории</span>
           <textarea id="scaleBarrierText" rows="3" placeholder="Решётка северных ворот | 2"></textarea>
           <span class="field-hint">Название с местом и ступень через |. От 0 (обычная) до 3 (божественная). Новые преграды из игры появятся здесь.</span>
+        </label>
+        <label class="field toggle-field">
+          <input type="checkbox" id="perceptionInput" />
+          <span class="toggle-text"><span class="field-label">Мир глазами героя</span>
+            <span class="field-hint">Опыт и характер определяют, какие детали рассказчик выделяет. Настрой личность в редакторе героя.</span></span>
+        </label>
+        <label class="field toggle-field">
+          <input type="checkbox" id="psychologyInput" />
+          <span class="toggle-text"><span class="field-label">Эмоции героя</span>
+            <span class="field-hint">Модель с инструментами сообщает событие. Игра рассчитывает реакцию и её угасание. В авторском режиме это подсказки. При давлении и потере контроля эмоции могут менять броски.</span></span>
         </label>
         <label class="field"><span class="field-label">Влияние на героя</span>
           <select id="influenceModeInput">
@@ -566,6 +579,18 @@
           <textarea id="charPersona" rows="8" placeholder="Кто это, характер, предыстория, манеры…"></textarea>
           <span class="field-hint">Рассказчик учитывает это описание, когда ведёт историю про героя.</span>
         </label>
+        <details id="heroPersonality">
+          <summary>Личность, восприятие и речь</summary>
+          <p class="field-note">50 — среднее значение. Можно заполнить по описанию, затем поправить и сохранить. Эмоции и восприятие включаются в настройках механики.</p>
+          <button type="button" class="btn ghost" id="fillProfile">Предложить по описанию</button>
+          <div id="heroAxes"></div>
+          <details><summary>Чувствительность к событиям</summary>
+            <p class="field-note">100% — обычная реакция с учётом характера, 0% — без реакции, 200% — двойная сила.</p>
+            <div id="heroSensitivity"></div>
+          </details>
+          <label class="field">На что обращает внимание<textarea rows="2" id="heroFocus" placeholder="Замечает следы ремонта и считает, сколько стоит обстановка"></textarea></label>
+          <label class="field">Манера речи и примеры<textarea rows="2" id="heroSpeech" placeholder="Говорит коротко, на «вы». Когда нервничает, шутит."></textarea></label>
+        </details>
       </div>
       <div class="modal-foot">
         <button class="btn ghost danger" id="charDelete">Удалить</button>
@@ -927,7 +952,7 @@
         <button class="btn ghost close" id="statusClose">Закрыть</button>
       </div>
       <div class="modal-body">
-        <p class="field-note lore-hint">Броски: плюс помогает, минус мешает. Тик: показатель и сколько за ход. Ходов: пусто — пока не снимут.</p>
+        <p class="field-note lore-hint">Броски: плюс помогает, минус мешает. Тик: показатель и сколько за ход. Срок можно задать в ходах или игровых минутах. Если задано оба, сработает первый срок. Пустое поле навыков означает все броски.</p>
         <div id="statusList"></div>
       </div>
       <div class="modal-foot">
@@ -1356,6 +1381,7 @@
   <script src="js/search.js"></script>
   <script src="js/dossier.js"></script>
   <script src="js/library.js"></script>
+  <script src="js/psyche.js"></script>
   <script src="js/init.js"></script>
 </body>
 </html>

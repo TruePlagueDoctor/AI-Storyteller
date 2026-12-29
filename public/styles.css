@@ -2127,3 +2127,17 @@ body[data-daypart="day"] .chronicle { box-shadow: inset 0 0 90px rgba(200, 180, 
 .block-talent { margin-left: 6px; font-family: 'JetBrains Mono', monospace; font-size: 9.5px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-faint); }
 .skill-preset-row { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
 @media (max-width: 520px) { .attr-grid, .attr-inputs { gap: 5px; } .attr-name { font-size: 9px; } .attr-input { font-size: 9.5px; } }
+
+/* Личность и варианты ответа */
+.composer-tools { flex-wrap: wrap; }
+#heroPersonality summary, #heroMood summary { color: var(--speech); cursor: pointer; }
+:is(#heroAxes, #heroSensitivity) { margin: 14px 0; }
+:is(#heroAxes, #heroSensitivity) label { display: grid; grid-template-columns: minmax(0, 1fr) 35% 3ch; gap: 8px; align-items: center; padding: 5px 0; font-size: 13px; }
+:is(#heroAxes, #heroSensitivity) input { min-width: 0; width: 100%; accent-color: var(--brass); }
+:is(#heroAxes, #heroSensitivity) output { color: var(--speech); font-variant-numeric: tabular-nums; }
+#heroMood, #heroLines { padding: 8px 12px; color: var(--text-dim); font-size: 13px; overflow: auto; overflow-wrap: anywhere; }
+#heroMood { max-height: 18vh; flex-shrink: 0; }
+#heroMood summary { padding: 3px 0; }
+#heroLines { max-height: 28vh; background: var(--ink-2); border-radius: var(--radius); margin-bottom: 8px; }
+#heroLines button { display: block; width: 100%; text-align: left; font: inherit; font-size: 15px; color: var(--text-warm); background: transparent; padding: 9px 0; border: 0; border-top: 1px solid var(--edge); cursor: pointer; }
+#heroLines button:hover, #heroLines button:focus-visible { color: var(--speech); }

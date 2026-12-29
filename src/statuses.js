@@ -1,3 +1,4 @@
+import { coolDown } from './psyche.js';
 import { partyOf } from './relations.js';
 // Статусы с механикой. Каталог задаёт, что делает статус:
 //   rollMod  — модификатор ко всем броскам, пока статус висит;
@@ -74,12 +75,14 @@ export function statusEffects(catalog, block) {
   return { rollMod: Number(rollMod) || 0, tick };
 }
 
-export function statusRollMod(catalog, character) {
+export function statusRollMod(catalog, character, skill) {
   let mod = 0;
   const reasons = [];
   for (const b of character.blocks || []) {
     if (b.type !== 'status') continue;
     const { rollMod } = statusEffects(catalog, b);
+    const skills = findStatusDef(catalog, b.name)?.skills;
+    if (skills?.length && !skills.some(s => key(s) === key(skill))) continue;
     if (!rollMod) continue;
     mod += rollMod;
     reasons.push(`${b.name} ${rollMod > 0 ? '+' : ''}${rollMod}`);
@@ -130,7 +133,10 @@ export function advanceStatuses(state) {
 export function describeStatus(catalog, block) {
   const { rollMod, tick } = statusEffects(catalog, block);
   const bits = [];
-  if (rollMod) bits.push(`${rollMod > 0 ? '+' : ''}${rollMod} к броскам`);
+  const skills = findStatusDef(catalog, block.name)?.skills;
+  if (rollMod) bits.push(`${rollMod > 0 ? '+' : ''}${rollMod}` + (skills?.length ? ' к навыкам ' + skills.join(', ') : ' к броскам'));
+  const minutes = block.minutesLeft ?? findStatusDef(catalog, block.name)?.minutes;
+  if (minutes != null) bits.push(minutes + ' мин');
   if (tick && tick.stat) bits.push(`${tick.stat} ${tick.delta > 0 ? '+' : ''}${tick.delta}/ход`);
   if (block.duration != null) bits.push(`${block.duration} ход${block.duration === 1 ? '' : block.duration < 5 ? 'а' : 'ов'}`);
   return bits.length ? `${block.name} (${bits.join(', ')})` : block.name;
@@ -142,8 +148,26 @@ export function normalizeStatusCatalog(raw) {
     .filter((s) => s && String(s.name || '').trim())
     .map((s) => ({
       name: String(s.name).trim(),
+      ...(Array.isArray(s.skills) && s.skills.length ? { skills: s.skills.map(x => String(x).trim()).filter(Boolean) } : {}),
+      ...(Number.isFinite(s.minutes) && s.minutes > 0 ? { minutes: Math.ceil(s.minutes) } : {}),
       rollMod: Number(s.rollMod) || 0,
       tick: s.tick && s.tick.stat ? { stat: String(s.tick.stat).trim(), delta: Number(s.tick.delta) || 0 } : null,
       duration: s.duration == null || s.duration === '' ? null : Math.max(1, Number(s.duration) || 1),
     }));
+}
+
+// Вызывается при реальном движении часов сцены, включая переучёт из снимка.
+export function advanceMinutes(state, elapsed) {
+  if (!(elapsed > 0)) return;
+  const catalog = statusCatalogOf(state);
+  for (const c of partyOf(state)) {
+    if (state.psychology) coolDown(c, elapsed, state.turn);
+    c.blocks = (c.blocks || []).filter(b => {
+      if (b.type !== 'status' || b.influence || b.sinceTurn === state.turn) return true;
+      const minutes = b.minutesLeft ?? findStatusDef(catalog, b.name)?.minutes;
+      if (minutes == null) return true;
+      b.minutesLeft = minutes - elapsed;
+      return b.minutesLeft > 0;
+    });
+  }
 }

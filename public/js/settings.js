@@ -173,6 +173,8 @@ async function openSettings() {
     const barriers = (s.scaleBarriers || []).map((b) => b.name + ' | ' + b.tier).join('\n');
     $('scaleBarrierText').value = barriers;
     $('scaleBarrierText').dataset.loaded = barriers;
+    $('perceptionInput').checked = !!s.perception;
+    $('psychologyInput').checked = !!s.psychology;
     $('influenceModeInput').value = s.influenceMode || 'author';
     $('diceEnabledInput').checked = s.diceEnabled !== false;
     $('autoSummarizeInput').checked = s.autoSummarize !== false;
@@ -262,6 +264,8 @@ async function saveSettings() {
         scaleEnabled: $('scaleEnabledInput').checked,
         scaleBarrierText: $('scaleBarrierText').value === $('scaleBarrierText').dataset.loaded ? undefined : $('scaleBarrierText').value,
         diceEnabled: $('diceEnabledInput').checked,
+        perception: $('perceptionInput').checked,
+        psychology: $('psychologyInput').checked,
         influenceMode: $('influenceModeInput').value,
         autoSummarize: $('autoSummarizeInput').checked,
         historyKeep: $('historyKeepInput').value,
@@ -292,6 +296,8 @@ function openCharModal(char) {
   resetFill('hero');
   $('charModalTitle').textContent = char ? 'Изменить героя' : 'Новый герой';
   $('charName').value = char ? char.name : '';
+  $('heroPersonality').open = false;
+  showProfile(char?.profile);
   $('charPersona').value = char ? char.persona : '';
   $('charRace').value = char ? (char.race || '') : '';
   $('charSocial').value = char ? (char.social || '') : '';
@@ -423,8 +429,8 @@ async function saveChar() {
   if (!name) { toast('У героя должно быть имя.'); return; }
   try {
     const data = editingCharId
-      ? await api(`/api/characters/${editingCharId}`, { method: 'PUT', body: JSON.stringify({ name, persona, race, social, appearance, attrs, locked: [...locked], ...charGroupChange(editing, present) }) })
-      : await api('/api/characters', { method: 'POST', body: JSON.stringify({ name, persona, race, social, appearance, attrs, separate: $('charSeparate').checked }) });
+      ? await api(`/api/characters/${editingCharId}`, { method: 'PUT', body: JSON.stringify({ name, persona, profile: readProfile(), race, social, appearance, attrs, locked: [...locked], ...charGroupChange(editing, present) }) })
+      : await api('/api/characters', { method: 'POST', body: JSON.stringify({ name, persona, profile: readProfile(), race, social, appearance, attrs, separate: $('charSeparate').checked }) });
     closeCharModal();
     blockSignatures = {};
     applyState(data, { animate: false });
