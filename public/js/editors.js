@@ -239,7 +239,8 @@ function renderDossier() {
         const def = (app.statusEffective || app.statusCatalog || []).find((d) => d.name.toLowerCase() === st.name.toLowerCase());
         const rm = st.rollMod ?? def?.rollMod;
         const tk = st.tick ?? def?.tick;
-        const fx = [rm ? `${rm > 0 ? '+' : ''}${rm} к броскам` : '', tk && tk.stat ? `${tk.stat} ${tk.delta > 0 ? '+' : ''}${tk.delta}/ход` : '', st.duration != null ? `ещё ${st.duration} х.` : ''].filter(Boolean);
+        const fx = [rm ? `${rm > 0 ? '+' : ''}${rm}` + (def?.skills?.length ? ' · ' + def.skills.join(', ') : ' к броскам') : '', tk && tk.stat ? `${tk.stat} ${tk.delta > 0 ? '+' : ''}${tk.delta}/ход` : '', st.duration != null ? `ещё ${st.duration} х.` : ''].filter(Boolean);
+        if (st.minutesLeft ?? def?.minutes) fx.push((st.minutesLeft ?? def.minutes) + ' мин');
         const chip = el('span', 'dossier-tag status-chip');
         chip.appendChild(el('b', null, st.value ? `${st.name}: ${st.value}` : st.name));
         if (fx.length) chip.appendChild(el('span', null, ' · ' + fx.join(' · ')));
@@ -365,18 +366,21 @@ function renderStatusEditor() {
     const roll = mk('num', d.rollMod || '', '±', 'number');
     const tstat = mk('stat', d.tick?.stat || '', 'показатель');
     const tdelta = mk('num', d.tick?.delta ?? '', '±', 'number');
+    const minutes = mk('num', d.minutes ?? '', '∞', 'number');
+    const skills = mk('name', d.skills?.join(', '), 'Навыки через запятую');
     const dur = mk('num', d.duration ?? '', '∞', 'number');
     const del = document.createElement('button'); del.className = 'slot-act danger'; del.textContent = '✕';
     const sync = () => {
       statusDraft[i] = {
         name: name.value, rollMod: Number(roll.value) || 0,
         tick: tstat.value.trim() ? { stat: tstat.value.trim(), delta: Number(tdelta.value) || 0 } : null,
+        minutes: Number(minutes.value) || null, skills: skills.value.split(',').map(s => s.trim()).filter(Boolean),
         duration: dur.value === '' ? null : Number(dur.value),
       };
     };
-    for (const el of [name, roll, tstat, tdelta, dur]) el.addEventListener('input', sync);
+    for (const el of [name, roll, tstat, tdelta, dur, minutes, skills]) el.addEventListener('input', sync);
     del.addEventListener('click', () => { statusDraft.splice(i, 1); renderStatusEditor(); });
-    row.append(name, lbl('броски'), roll, lbl('тик'), tstat, tdelta, lbl('ходов'), dur, del);
+    row.append(name, lbl('броски'), roll, lbl('тик'), tstat, tdelta, lbl('ходов'), dur, lbl('мин'), minutes, skills, del);
     list.appendChild(row);
   });
 }

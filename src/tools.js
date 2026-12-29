@@ -2,7 +2,7 @@ import { readPower, readBody, POWER_KINDS } from './action-scale.js';
 // Определения инструментов (OpenAI-совместимый формат для OpenRouter)
 // и их исполнители. Блоки принадлежат конкретному герою.
 
-import { statusCatalogOf } from './statuses.js';
+import { statusCatalogOf, advanceMinutes } from './statuses.js';
 import { randomUUID } from 'node:crypto';
 import { normalizeScene, advanceClock, parseTimeHint, clockLabel, dayPart } from './scene.js';
 import { EVENT_TYPES, OUTCOMES, typeLabel, outcomeLabel } from './chronicle.js';
@@ -497,6 +497,7 @@ const PLACEHOLDER_PLACE = /^[(\[]?\s*(место\s+)?(не\s+(записано|�
 
 function executeSceneTool(args, state) {
   const s = state.scene = normalizeScene(state.scene);
+  const before = s.day * 1440 + s.minute;
   const prevLocation = String(s.location || '').trim().toLowerCase();
   const locked = s.locked || [];
   const changed = [];
@@ -519,6 +520,7 @@ function executeSceneTool(args, state) {
       changed.push('время');
     }
   }
+  advanceMinutes(state, s.day * 1440 + s.minute - before);
   if (Array.isArray(a.present)) {
     if (locked.includes('present')) skipped.push('присутствующие');
     else { s.present = a.present.map((x) => String(x).trim()).filter(Boolean); changed.push('рядом'); }

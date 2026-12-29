@@ -1,5 +1,5 @@
 // Версия сборки — видна в консоли браузера (F12), помогает проверить, что файл обновился.
-console.log('AI Storyteller UI v74 — влияние на героя и потеря контроля');
+console.log('AI Storyteller UI v75 — личность, эмоции и реплики');
 
 // ---- Метаданные типов блоков ----
 const TYPE_META = {
@@ -116,6 +116,7 @@ function applyState(data, { animate = false } = {}) {
   if (data.model) modelLabel.textContent = data.model;
   renderTabs();
   renderHeroStrip();
+  renderPsychology(data);
   renderSheet(activeChar(), animate);
   renderNpcs(animate);
   renderLore();

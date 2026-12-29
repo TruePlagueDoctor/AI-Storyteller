@@ -1,3 +1,4 @@
+import { EMOTION_TOOL, perspective, react, heroOf, moodModifier } from './psyche.js';
 import { INFLUENCE_TOOL, influenceEnabled, influenceRules, influenceContext, influencePenalty, resolveInfluence } from './influence.js';
 // Шаг рассказа: системный промт рассказчика (мир, сцена, герои, НПС, хроника,
 // лорбук) и сам запрос — с броском кубика, если он включён.
@@ -315,6 +316,13 @@ function narratorToolsLine(state) {
   const look = hasCodex(state);
   const scale = dice && state.scaleEnabled ? ' Для силового действия, полёта, прохода сквозь материю или прикосновения к бестелесному вызови roll_check даже при очевидном исходе. Для переговоров и обходных планов используй обычное.' : '';
   const how = scale + ' Вызывай штатным вызовом инструмента до того, как писать сцену, а не текстом: никаких тегов invoke/function/tool_call и служебной разметки в рассказе. Других инструментов у тебя нет.';
+  if (state.psychology) {
+    const names = ['emotional_event — событие для активного героя'];
+    if (dice) names.push('roll_check — проверка действия');
+    if (influenceEnabled(state)) names.push('influence_check — сопротивление влиянию');
+    if (look) names.push('codex_lookup — чтение кодекса');
+    return 'Инструменты: ' + names.join(', ') + '.' + how;
+  }
   if (influenceEnabled(state)) return 'Инструменты: roll_check — проверка действия; influence_check — сопротивление влиянию на героя' + (look ? '; codex_lookup — чтение кодекса' : '') + '.' + how;
   if (dice && look) return 'У тебя два инструмента: roll_check — проверка, когда исход действия героя не предрешён, и codex_lookup — прочитать статью кодекса перед описанием.' + how;
   if (dice) return 'У тебя один инструмент: roll_check — проверка, когда исход действия героя не предрешён.' + how;
@@ -406,6 +414,7 @@ export function storyPromptSections(state, { withTools = false, layout = 'classi
   }
   add('Кодекс мира', codexBlock(state), true);
   add('Нити', threadsBlock(state), true);
+  add('Восприятие героя', perspective(state), true);
   add('Влияние', influenceContext(state), true);
   add('Правила влияния', influenceRules(state));
   const chron = chronicleBlock(state.events || [], {
@@ -614,7 +623,7 @@ function rollToolFor(state) {
 }
 
 export async function narrate(state, apiKey, withTools, { allowDice = true, journal = null, timer = null } = {}) {
-  const messages = storyMessages(state, { withTools }, [DIFFICULTY_REMINDER[state.difficulty], state.correctionNote, state.tickNote]);
+  const messages = storyMessages(allowDice ? state : { ...state, psychology: false, perception: false }, { withTools }, [DIFFICULTY_REMINDER[state.difficulty], state.correctionNote, state.tickNote]);
 
   // Основная модель отказала из-за содержания — остаток хода ведёт запасная (если задана), а не по кругу.
   const timings = Array.isArray(timer) ? timer : [];
@@ -628,6 +637,7 @@ export async function narrate(state, apiKey, withTools, { allowDice = true, jour
   const applications = new Map();
   const influenceAttempts = new Map();
   const influenceWorld = { ...state, characters: state.characters.map(c => ({ ...c, blocks: structuredClone(c.blocks || []) })) };
+  const psychology = allowDice && state.psychology;
   const influence = allowDice && influenceEnabled(state);
   // Преграда становится известна миру только после успешного ответа модели.
   const scaleWorld = { npcs: state.npcs, scaleBarriers: [...(state.scaleBarriers || [])] };
@@ -637,12 +647,13 @@ export async function narrate(state, apiKey, withTools, { allowDice = true, jour
   const lookup = hasCodex(state);
   const codexSeen = lookup ? renderCodex(state).shown : null;
   const lookups = [];
-  const rounds = withTools ? MAX_TOOL_ROUNDS : (dice || lookup ? 4 : 1);
+  const rounds = withTools ? MAX_TOOL_ROUNDS : (dice || lookup || psychology ? 4 : 1);
 
   for (let round = 0; round < rounds; round++) {
     let tools;
     if (withTools) tools = dice ? [...toolsFor(state), rollToolFor(state)] : toolsFor(state);
     else if (dice) tools = [rollToolFor(state)];
+    if (psychology) tools = [...(tools || []), EMOTION_TOOL];
     if (influence) tools = [...(tools || []), INFLUENCE_TOOL];
     if (lookup) tools = [...(tools || []), LOOKUP_TOOL];
 
@@ -680,6 +691,7 @@ export async function narrate(state, apiKey, withTools, { allowDice = true, jour
     // Исполнить вызов инструмента рассказчика: бросок, чтение кодекса или (в однопроходном режиме) запись в лист.
     const runTool = (name, args) => {
       let result;
+      if (name === 'emotional_event') return psychology ? react(influenceWorld, args) : 'Эмоции отключены.';
       if (name === 'influence_check') {
         if (!influence) return 'Влияние отключено в этом ходе.';
         const r = resolveInfluence(influenceWorld, args, influenceAttempts);
@@ -713,7 +725,12 @@ export async function narrate(state, apiKey, withTools, { allowDice = true, jour
         // Умелость цели: мастера-следователя обмануть труднее, чем крестьянина.
         const cm = competenceMod(targetNpc, skillName);
         if (cm.mod) { tm.mod += cm.mod; tm.reasons = [...tm.reasons, cm.reason]; }
-        const sm = statusRollMod(statusCatalogOf(state), character);
+        const sm = statusRollMod(statusCatalogOf(state), character, skillName);
+        if (psychology) {
+          const mood = moodModifier(state, influenceWorld.characters.find(c => c.id === character.id), listed?.id);
+          sm.mod += mood.mod;
+          sm.reasons.push(...mood.reasons);
+        }
         let im;
         try { im = influencePenalty(influenceWorld, influenceWorld.characters.find(c => c.id === character.id), args.against_influence); }
         catch (e) { return 'Ошибка: ' + e.message; }
@@ -761,7 +778,7 @@ export async function narrate(state, apiKey, withTools, { allowDice = true, jour
       if (withTools) { applyLeakedCalls(msg.content, state); break; }
       // Вызов броска или кодекса «утёк» в текст (так бывает у DeepSeek): исполняем его, результат отдаём модели
       // обычным сообщением и просим дописать сцену — иначе бросок пропал бы, а рассказ оборвался на разметке.
-      const leaked = parseLeakedToolCalls(msg.content).filter((c) => (c.name === 'influence_check' && influence) || c.name === 'roll_check' || (c.name === 'codex_lookup' && lookup));
+      const leaked = parseLeakedToolCalls(msg.content).filter((c) => (c.name === 'emotional_event' && psychology) || (c.name === 'influence_check' && influence) || c.name === 'roll_check' || (c.name === 'codex_lookup' && lookup));
       if (!leaked.length || round >= rounds - 1) break;
       const results = leaked.map((c) => runTool(c.name, c.args));
       messages[messages.length - 1] = { role: 'assistant', content: stripToolMarkup(msg.content) || '…' };
@@ -816,6 +833,10 @@ export async function narrate(state, apiKey, withTools, { allowDice = true, jour
   for (const barrier of scaleWorld.scaleBarriers.slice(knownCount)) {
     const saved = state.scaleBarriers ||= [];
     if (!saved.some((b) => b.name.toLowerCase() === barrier.name.toLowerCase())) saved.push(barrier);
+  }
+  if (psychology && narration && heroOf(influenceWorld)?.emotionTurn != null && heroOf(influenceWorld).emotionTurn === state.turn) {
+    const { feelings, emotionTurn } = heroOf(influenceWorld);
+    Object.assign(heroOf(state), { feelings, emotionTurn });
   }
   if (influence && narration) {
     for (const c of state.characters) {

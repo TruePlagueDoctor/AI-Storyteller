@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import { axes, eventLabels, moodRows, heroOf } from './src/psyche.js';
+import { heroDraft } from './src/hero-drafts.js';
 import express from 'express';
 import { join } from 'node:path';
 import { mkdir, writeFile, unlink } from 'node:fs/promises';
@@ -71,6 +73,8 @@ function publicState() {
   const s = getState();
   return {
     characters: s.characters,
+    perception: !!s.perception, psychology: !!s.psychology, axes, eventLabels,
+    mood: s.psychology ? moodRows(heroOf(s)) : [],
     activeCharacterId: s.activeCharacterId,
     // Кто сейчас рядом с активным героем (спутники) и у кого своя отдельная история — для вкладок и редактора героя.
     companions: companionIds(s),
@@ -580,6 +584,12 @@ app.delete('/api/lore/:id/image', async (req, res) => {
 
 // ---- Заполнить поле карточки по истории (✨) ----
 // card — то, что сейчас в форме (с несохранёнными правками); ничего не сохраняем.
+app.post('/api/hero-draft', whileIdle, async (req, res) => {
+  if (!apiKey()) return res.status(400).json({ error: 'Не задан OPENROUTER_API_KEY.' });
+  try { res.json(await heroDraft(getState(), apiKey(), req.body)); }
+  catch (e) { fail(res, e, 502); }
+});
+
 app.post('/api/fill', async (req, res) => {
   if (!apiKey()) return res.status(400).json({ error: 'Не задан OPENROUTER_API_KEY.' });
   try {

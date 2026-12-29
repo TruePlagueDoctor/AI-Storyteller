@@ -222,11 +222,13 @@ export function composeSyncSystem(state, narration = '') {
   // Список навыков истории постоянен — стоит в неизменной части запроса.
   lines.push('', 'НАВЫКИ ИСТОРИИ (умения героев — только отсюда, названия точные): ' + catalogOf(state).map((x) => x.name).join(', ') + '.');
 
+  if (state.psychology) lines.push('Обычные эмоции активного героя уже рассчитывает игра. Не дублируй их через block, в том числе как «Напуган» или «В ярости».');
   const cat = statusCatalogOf(state);
   if (cat.length) {
     lines.push('', 'КАТАЛОГ СОСТОЯНИЙ: ' + cat.map((d) => {
       const fx = [];
-      if (d.rollMod) fx.push(`${d.rollMod > 0 ? '+' : ''}${d.rollMod} к броскам`);
+      if (d.rollMod) fx.push(`${d.rollMod > 0 ? '+' : ''}${d.rollMod}` + (d.skills?.length ? ' к навыкам ' + d.skills.join(', ') : ' к броскам'));
+      if (d.minutes) fx.push(d.minutes + ' мин');
       if (d.tick) fx.push(`${d.tick.stat} ${d.tick.delta > 0 ? '+' : ''}${d.tick.delta}/ход`);
       if (d.duration) fx.push(`${d.duration} х.`);
       return (d.fromCodex ? '✦' : '') + (fx.length ? `${d.name} (${fx.join(', ')})` : d.name);

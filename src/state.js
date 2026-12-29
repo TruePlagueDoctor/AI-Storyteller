@@ -1,3 +1,4 @@
+import { profile } from './psyche.js';
 import { INFLUENCE_MODES, influenceEnabled } from './influence.js';
 // Хранилище игрового состояния. Один слот сохранения в data/save.json.
 // Одна история, несколько героев; у каждого героя свой лист блоков.
@@ -54,7 +55,7 @@ function emptyState() {
     statusCatalog: normalizeStatusCatalog(null),        // статусы с эффектами
     turn: 0,                // номер хода (для отслеживания устаревших карточек)
     loreAutoWrite: false,   // можно ли рассказчику дописывать лорбук
-    influenceMode: 'author',
+    influenceMode: 'author', perception: false, psychology: false,
     diceEnabled: true,      // проверки умений броском кубика
     messages: [],          // история для модели (без system): user/assistant/tool
     log: [],               // то, что показываем игроку
@@ -471,7 +472,7 @@ function captureFullSnapshot() {
   return {
     at: stamp(),
     blocksByChar: Object.fromEntries(state.characters.map((c) => [c.id, deepCopy(c.blocks)])),
-    charsByid: Object.fromEntries(state.characters.map((c) => [c.id, { skillXp: deepCopy(c.skillXp || {}), practiceDays: deepCopy(c.practiceDays || {}), appearanceLog: deepCopy(c.appearanceLog || []), attrs: deepCopy(c.attrs || {}), attrsSet: !!c.attrsSet, appearance: c.appearance, social: c.social, name: c.name, race: c.race, aliases: deepCopy(c.aliases || []) }])),
+    charsByid: Object.fromEntries(state.characters.map((c) => [c.id, { feelings: deepCopy(c.feelings || {}), emotionTurn: c.emotionTurn, skillXp: deepCopy(c.skillXp || {}), practiceDays: deepCopy(c.practiceDays || {}), appearanceLog: deepCopy(c.appearanceLog || []), attrs: deepCopy(c.attrs || {}), attrsSet: !!c.attrsSet, appearance: c.appearance, social: c.social, name: c.name, race: c.race, aliases: deepCopy(c.aliases || []) }])),
     npcs: deepCopy(state.npcs),
     threads: deepCopy(state.threads),
     scene: deepCopy(state.scene),
@@ -694,8 +695,9 @@ export function getState() {
 
 
 // ---- Управление героями ----
-export async function addCharacter({ name, persona, separate, race, social, appearance, attrs } = {}) {
+export async function addCharacter({ name, persona, separate, race, social, appearance, attrs, profile: traits } = {}) {
   const c = newCharacter((name || 'Новый герой').trim(), (persona || '').trim());
+  if (traits) c.profile = profile(traits);
   setAttrs(c, attrs);
   // Раньше народ, положение и внешность из формы нового героя терялись — сохранялись только при правке.
   if (typeof race === 'string') c.race = race;
@@ -728,11 +730,17 @@ function setAttrs(c, attrs) {
   c.attrsSet = true;
 }
 
-export async function updateCharacter(id, { name, persona, race, social, appearance, present, locked, separate, attrs } = {}) {
+export async function updateCharacter(id, { name, persona, race, social, appearance, present, locked, separate, attrs, profile: traits, dismissFeeling } = {}) {
   const c = state.characters.find((x) => x.id === id);
   if (!c) throw new Error('Герой не найден.');
   const before = { appearance: c.appearance, social: c.social, name: c.name, race: c.race, attrs: deepCopy(c.attrs), attrsSet: c.attrsSet };
+  if (traits) c.profile = profile(traits);
   setAttrs(c, attrs);
+  if (typeof dismissFeeling === 'string' && Object.hasOwn(c.feelings || {}, dismissFeeling)) {
+    const old = deepCopy(c.feelings);
+    delete c.feelings[dismissFeeling];
+    noteManual('char', c.id, { feelings: old }, { feelings: c.feelings });
+  }
   if (typeof name === 'string' && name.trim()) c.name = name.trim();
   if (typeof persona === 'string') c.persona = persona;
   if (typeof race === 'string') c.race = race;
@@ -835,7 +843,7 @@ export async function resetGame() {
   state.lastSnapshot = null;
   state.manual = {};
   try { await rm(turnsDir(activeSlotId), { recursive: true, force: true }); } catch { /* пусто */ }
-  for (const c of state.characters) { c.blocks = []; c.skillXp = {}; c.practiceDays = {}; c.appearanceLog = []; }
+  for (const c of state.characters) { c.blocks = []; delete c.feelings; delete c.emotionTurn; c.skillXp = {}; c.practiceDays = {}; c.appearanceLog = []; }
   await saveState();
   return state;
 }
@@ -855,6 +863,8 @@ function applySnapshot(snap, { reconcile = true } = {}) {
   for (const c of state.characters) {
     c.blocks = deepCopy(snap.blocksByChar[c.id] || []);
     const extra = snap.charsByid && snap.charsByid[c.id];
+    c.feelings = deepCopy(extra?.feelings || {});
+    c.emotionTurn = extra?.emotionTurn;
     if (extra) {
       c.skillXp = deepCopy(extra.skillXp || {});
       c.practiceDays = deepCopy(extra.practiceDays || {});
@@ -1345,6 +1355,7 @@ export async function updateSettings({ systemPrompt, worldPrompt, scenarioPrompt
     adoptAllSkills(state);
   }
   if (barriers) state.scaleBarriers = barriers;
+  for (const key of ['perception', 'psychology']) if (typeof rest[key] === 'boolean') state[key] = rest[key];
   if (typeof rest.scaleEnabled === 'boolean') state.scaleEnabled = rest.scaleEnabled;
   if (typeof systemPrompt === 'string') state.systemPrompt = systemPrompt;
   if (typeof worldPrompt === 'string') state.worldPrompt = worldPrompt;
