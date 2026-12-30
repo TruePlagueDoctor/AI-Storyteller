@@ -145,3 +145,25 @@ test('без слов: если модель прислала одну речь,
   try { await assert.rejects(heroDraft(enabled(), 'k', { mode: 'silent' }), /черновик/); }
   finally { fake.restore(); }
 });
+
+test('реакции стилизуют цитату по умолчанию, при фиксации код возвращает исходные слова', async () => {
+  const s = enabled();
+  const intent = 'Улыбаюсь. «Рада встрече!»';
+  const response = reply('[{"action":"Улыбаюсь.","speech":"Как я вам рада!"}]');
+  const fake = installFakeFetch([response, response, response]);
+  try {
+    const draft = (mode, preserveSpeech) => heroDraft(s, 'k', { mode, intent, preserveSpeech });
+    assert.deepEqual((await draft('mixed')).lines, ['Улыбаюсь. «Как я вам рада!»']);
+    assert.match(fake.requests[0].messages[0].content, /переформулируй/);
+    assert.deepEqual((await draft('mixed', true)).lines, [intent]);
+    assert.deepEqual((await draft('silent', true)).lines, ['Улыбаюсь.']);
+    assert.deepEqual((await draft('speech', true)).lines, ['«Рада встрече!»']);
+    assert.equal(fake.requests.length, 3);
+  } finally { fake.restore(); }
+});
+
+test('прямая речь сохраняет кавычки, порядок и строки с тире', async () => {
+  const intent = 'Смотрю. "Да." Потом «Нет!»\n— Подождите…\nКиваю.';
+  const result = await heroDraft(enabled(), 'k', { mode: 'speech', preserveSpeech: true, intent });
+  assert.deepEqual(result.lines, ['"Да."\n«Нет!»\n— Подождите…']);
+});
