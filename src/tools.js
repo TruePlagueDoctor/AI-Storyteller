@@ -946,7 +946,11 @@ export function executeTool(name, args, state) {
   // block / npc — единые инструменты вместо пар create/update (они всё равно
   // работали как «есть — обновить, нет — завести»). Старые имена остаются
   // рабочими: их могут прислать утёкшие вызовы или сохранённые промты.
-  if (name === 'block') name = args && args.action === 'remove' ? 'remove_block' : 'create_block';
+  if (name === 'block') {
+    const action = String(args?.action ?? 'set').trim().toLowerCase();
+    if (!['set', 'remove', 'delete', 'update', 'create'].includes(action)) return 'Ошибка: у block допустимы action set и remove.';
+    name = ['remove', 'delete'].includes(action) ? 'remove_block' : action === 'update' ? 'update_block' : 'create_block';
+  }
   if (name === 'npc') name = args && args.action === 'archive' ? 'remove_npc' : 'create_npc';
   if (NPC_TOOLS.includes(name)) return executeNpcTool(name, args, state);
   if (LORE_TOOLS.includes(name)) return executeLoreTool(args, state);
@@ -1020,6 +1024,7 @@ export function executeTool(name, args, state) {
     }
   }
 
+  if (idx === -1 && name === 'update_block') return 'Ошибка: блок «' + wantName + '» не найден. Проверь имя и тип в листе.';
   if (idx !== -1 && blocks[idx].influence) return 'Влияние ведёт движок: не меняй через block. Сопротивление или прекращение причины учитываются influence_check в проходе рассказчика.';
   if (idx !== -1 && blocks[idx].locked) {
     return `Блок "${blocks[idx].name}" закреплён игроком — менять и удалять его нельзя. Оставь как есть.`;

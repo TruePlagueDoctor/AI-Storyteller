@@ -21,6 +21,13 @@ export function sheetForSync(character) {
   const items = character.blocks.map((b) => {
     const lock = b.locked ? ' 🔒' : b.descLocked ? ' 📌' : '';
     if (b.type === 'stat' && b.max != null) return `${b.name} ${b.value ?? '?'}/${b.max} [stat]${lock}`;
+    if (b.type === 'status' || b.type === 'item') {
+      const details = [b.description && String(b.description).slice(0, 180),
+        b.duration != null && b.duration + ' х.', b.minutesLeft != null && b.minutesLeft + ' мин',
+        b.power?.charges != null && 'заряды ведёт движок', b.influence && 'ведёт движок'].filter(Boolean);
+      return b.name + (b.value != null && b.value !== '' ? ': ' + b.value : '') +
+        ' [' + b.type + ']' + lock + (details.length ? ' (' + details.join(', ') + ')' : '');
+    }
     if (b.value) return `${b.name}: ${b.value} [${b.type}]${lock}`;
     return `${b.name} [${b.type}]${lock}`;
   });
@@ -244,8 +251,13 @@ export function composeSyncSystem(state, narration = '') {
   const extra = [];
   if (anyUnnamed) extra.push('- Персонаж был записан по описанию, а теперь названо имя → npc с прежним именем и new_name, НЕ новая запись.');
   if (anyLocked) extra.push('- Закреплённое игроком (🔒, «закреплено») не меняй.');
-  const manyStatuses = (state.characters || []).some((c) => c.blocks.filter((b) => b.type === 'status').length > 4);
-  if (manyStatuses) extra.push('- Состояний много: прошедшие убирай, взаимоисключающие не держи вместе, похожие объединяй.');
+  if (partyOf(state).some(c => c.blocks.some(b => b.type === 'item' || b.type === 'status'))) {
+    extra.push('Сначала сверь предметы и состояния каждого героя с итогом сцены. Для существующего блока повтори точные character, type и name из листа. ' +
+      'При частичном расходе укажи остаток в value, при изменении состояния обнови value или description через action:set. ' +
+      'Последний экземпляр отдан или израсходован, состояние явно прошло → action:remove. Смена стадии с другим названием → remove старой и set новой. ' +
+      'Пример: у героя два бинта, после перевязки кровотечение остановилось → block item «Бинт» set value «1» и block status «Кровотечение» remove. Рана при этом может остаться. ' +
+      'Попытка, намерение, отсутствие упоминания или чужое состояние не подтверждают изменения. Не трогай закреплённое и эффекты движка.');
+  }
   const noAttrs = partyOf(state).filter((c) => !c.attrsSet && (c.blocks || []).length);
   if (noAttrs.length) {
     extra.push(`- ХАРАКТЕРИСТИКИ НЕ ЗАДАНЫ у: ${noAttrs.map((c) => c.name).join(', ')}. Задай их сейчас по ОПИСАНИЮ ГЕРОЯ: update_hero attributes ` +
@@ -301,6 +313,12 @@ export function syncWorthwhile(state, narration) {
   // Пропускаем только заведомо пустые ходы: короткая атмосферная зарисовка,
   // без прямой речи, без упоминания знакомых персонажей и без чисел.
   if (text.length >= 60) return true;
+  // «Кровотечение остановилось» и «Ты отдал ключ» короче порога.
+  const fragment = text + '\n' + (state.messages ? lastPlayerAction(state) : '');
+  const change = /кровотеч|голод|жажд|отрав|оглуш|проклят|потеря|поднял|выброс|переда[лёею]|взя[лт]|вылеч|выстрел|бинт|протрезвел|израсход|погас|зажил/iu;
+  if ([RE_PAY, RE_HURT, RE_TIME, RE_REST, RE_TRAIN, RE_HERO_MOVES, change].some(re => re.test(fragment))) return true;
+  if (partyOf(state).some(c => c.blocks.some(b => !b.locked && !b.influence &&
+      (b.type === 'item' || b.type === 'status') && mentionsBlock(fragment, b)))) return true;
   if (/["«»]/.test(text)) return true;                    // есть диалог
   if (/\d/.test(text)) return true;                       // есть числа
   const lower = text.toLowerCase();
@@ -336,6 +354,46 @@ const RE_REST = /(отдыха|отдохну|передохну|спишь|ус
 const RE_USE = /(выстрел|стреля|пускаешь стрел|зажига|факел (гаснет|догорел)|выпиваешь зелье|пьёшь зелье|глотаешь зелье|бинт|перевязыва|последн(юю|ий|ее) (стрел|патрон|зарядк|монет)|кончил(ись|ся)|израсход|сломал(ся|ась|ось)|разбил(ся|ась|ось))/i;
 const RE_TRAIN = /(тренир|упражня|отрабатыва|оттачива|учишься|училс|училась|урок|наставни|учитель|упражнени|практикуешь|спарринг)/i;
 const RE_DONE = /(отда|верну|заплат|выплат|расплат|отсчит|долг|сдержал|выполн|исполн|обещанн|состоял|пришёл на встречу|явил|принял(а)? тебя|аудиенц|при[её]м)/i;
+// Эти признаки только запрашивают сверку. Удалять по совпадению слов нельзя.
+const ITEM_CHANGE = /отда[лёею]|отдава|тра[тч]|убавил|остал[оаи]|опустел|переда[лёею]|верну[лв]|выброс|потеря|лишил|израсход|истрати|законч|кончил|потрати|сломал|разбит|выпил|съел|использова|последн|оставил|продал|выстрел|(?<!\p{L})пуст[ао]?(?!\p{L})/iu;
+const STATUS_CHANGE = /прош[еёло]|проходи|прошли|пропал|пропада|спада|рассея|перебинтова|перевяз|исчез|утих|отпустил|отступил|(?<!\p{L})спал[аои]?(?!\p{L})|снят|снял|развея|перестал|прекратил|остановил|больше не|зажил|затянул|вылеч|исцел|ослаб|усил|ухудш|улучш|обостри|насытил|наел|поел|выспал|отдохнул|протрезвел|приш[её]л в себя/iu;
+const recovery = new Map([
+  ['голоден', /голод|наел|насытил|поел/iu],
+  ['измотан', /устал|отдохнул|выспал/iu],
+  ['пьян', /протрезвел/iu],
+  ['ранен', /ран[ауы]|зажил/iu],
+  ['тяжело ранен', /ран[ауы]|зажил/iu],
+]);
+
+function mentionsBlock(text, b) {
+  const name = b.name.toLowerCase().replace(/ё/g, 'е');
+  if (b.type === 'status' && recovery.get(name)?.test(text)) return true;
+  const words = text.toLowerCase().replace(/ё/g, 'е').match(/[\p{L}\d]+/gu) || [];
+  const keys = name.match(/[\p{L}\d]+/gu) || [];
+  return keys.length > 0 && keys.every(k => {
+    const stem = k.length >= 6 ? k.slice(0, -2) : k;
+    return words.some(w => w === k || (stem.length >= 3 && w.startsWith(stem)));
+  });
+}
+
+// Сверяем конкретные записи до и после первого раунда. Новый предмет или
+// изменение здоровья не закрывает вопрос об исчезнувшем предмете или эффекте.
+function watchBlocks(state, narration) {
+  const sentences = narration.split(/[.!?…\n]+/);
+  const watched = [];
+  for (const c of partyOf(state)) {
+    for (const b of c.blocks) {
+      if (b.locked || b.descLocked || b.influence || b.power?.charges != null) continue;
+      const change = b.type === 'status' ? STATUS_CHANGE : b.type === 'item' ? ITEM_CHANGE : null;
+      if (!change || !sentences.some(s => change.test(s) && mentionsBlock(s, b))) continue;
+      watched.push({ c, b, value: b.value, description: b.description });
+    }
+  }
+  return () => watched.filter(({ c, b, value, description }) =>
+    c.blocks.includes(b) && b.value === value && b.description === description)
+    .map(({ c, b }) => 'У «' + c.name + '» без изменений ' + b.type + ' «' + b.name + '». Сверь именно эту запись: изменилось — set, явно закончилось — remove. Если событие не подтверждено или касается другого, оставь как есть.');
+}
+
 // calls — [{ name, args }]. По блокам смотрим и на тип: записали деньги, но не рану —
 // про рану всё равно напомним. Вызов без аргументов (старое имя) считаем покрывающим всё.
 export function completenessHints(state, narration, calls) {
@@ -362,7 +420,7 @@ export function completenessHints(state, narration, calls) {
   const aboutHero = (re) => sentences.some((s, i) => re.test(s) && (refersHero(s) || (i > 0 && refersHero(sentences[i - 1]))));
   const stemOf = (name) => { const w = String(name).toLowerCase().split(/\s+/).find((x) => x.length >= 3) || ''; return w.length > 5 ? w.slice(0, w.length - 2) : w.slice(0, 4); };
   const hero = state.characters.find((c) => c.id === state.activeCharacterId) || state.characters[0];
-  const sheet = hero ? (hero.blocks || []).filter((b) => b.type === 'stat' || b.type === 'item')
+  const sheet = hero ? (hero.blocks || []).filter((b) => ['stat', 'item', 'status'].includes(b.type))
     .map((b) => b.type === 'stat' ? `${b.name} ${b.value ?? '?'}${b.max != null ? '/' + b.max : ''}` : `${b.name}${b.value ? ': ' + b.value : ''}`).slice(0, 14).join(', ') : '';
   const sheetNote = sheet ? ` Сейчас в листе: ${sheet}.` : ' Лист пуст.';
   if (!moneyTouched() && aboutHero(RE_PAY)) hints.push('Во фрагменте платят, отдают, получают или тратят — лист героя (деньги, предметы) не менялся.' + sheetNote);
@@ -443,11 +501,8 @@ export async function syncState(state, apiKey, narration, journal = [], { model 
   const active = state.characters.find((c) => c.id === state.activeCharacterId) || state.characters[0];
   const sheets = partyOf(state).map(sheetForSync).join('\n');
 
-  // Подсказки по гигиене — только когда есть повод.
-  const hints = state.characters
-    .map((c) => ({ name: c.name, n: c.blocks.filter((b) => b.type === 'status').length }))
-    .filter((x) => x.n > 6)
-    .map((x) => `У героя «${x.name}» накопилось ${x.n} состояний — убери устаревшие, объедини похожие.`);
+  const unchanged = watchBlocks(state, narration);
+  const hints = [];
   // Инвентарь — только когда ГЕРОЙ уехал насовсем или лишился вещей. «Ольт уходит» — не повод:
   // раньше это слово запускало подсказку, и учётчик мог стереть вещи героя.
   for (const r of rolls) {
@@ -574,30 +629,34 @@ export async function syncState(state, apiKey, narration, journal = [], { model 
     });
     const msg = data?.choices?.[0]?.message;
     if (!msg) break;
-    const calls = msg.tool_calls || [];
+    const native = msg.tool_calls || [];
+    const leaked = native.length ? [] : parseLeakedToolCalls(msg.content);
+    const calls = native.length ? native : leaked.map(c => ({ function: { name: c.name, arguments: JSON.stringify(c.args) } }));
     if (!calls.length) {
-      const leaked = parseLeakedToolCalls(msg.content);
-      for (const c of leaked) {
-        journal.push(journalEntry(c.name, c.args, executeTool(c.name, c.args, state), round + 1, { leaked: true }));
-      }
       // Обязательный вызов, а модель ответила прозой — в журнале это должно быть видно,
       // иначе выглядит как «записывать нечего».
-      if (round === 0 && !leaked.length) {
+      if (round === 0) {
         const said = String(msg.content || '').trim();
         journal.push({ name: 'ответ без вызовов', args: {}, result: 'Учётчик ответил текстом вместо вызовов — ничего не записано.' + (said ? ` Ответ: «${said.slice(0, 200)}»` : ''), round: 1, warn: true, check: true });
       }
-      break;
+      if (round || !unchanged().length) break;
     }
-    messages.push(msg);
+    if (native.length) messages.push(msg);
+    const results = [];
+    const parsed = [];
     let needsFix = false;
     for (const call of calls) {
       let args = {};
       let result;
       try { args = JSON.parse(call.function.arguments || '{}'); } catch { result = 'Ошибка: аргументы не разобрать — некорректный JSON.'; }
-      if (result === undefined) result = executeTool(call.function.name, args, state);
-      journal.push(journalEntry(call.function.name, args, result, round + 1));
+      if (result === undefined) {
+        result = executeTool(call.function.name, args, state);
+        if (!String(result).startsWith('Ошибка')) parsed.push({ name: call.function.name, args });
+      }
+      journal.push(journalEntry(call.function.name, args, result, round + 1, leaked.length ? { leaked: true } : {}));
       if (FIX_SIGNAL.test(result)) needsFix = true;
-      messages.push({ role: 'tool', tool_call_id: call.id, content: result });
+      if (native.length) messages.push({ role: 'tool', tool_call_id: call.id, content: result });
+      else results.push(result);
     }
     const cut = data?.choices?.[0]?.finish_reason === 'length';
     if (round > 0) break;
@@ -605,15 +664,15 @@ export async function syncState(state, apiKey, narration, journal = [], { model 
     const parts = [];
     if (needsFix) parts.push('Часть вызовов вернула ошибку или предупреждение — смотри ответы выше. Исправь это; остальное уже применено.');
     if (cut) parts.push('Ответ оборвался. Допиши недостающие вызовы; сделанные не повторяй.');
-    if (!cut) {
-      const parsed = calls.map((c) => { try { return { name: c.function?.name, args: JSON.parse(c.function?.arguments || '{}') }; } catch { return { name: c.function?.name }; } });
-      const gaps = completenessHints(state, narration, parsed);
-      if (gaps.length) {
-        journal.push({ name: 'проверка полноты', args: {}, result: gaps.join(' '), round: 1, warn: true, check: true });
-        parts.push('ПРОВЕРКА ПОЛНОТЫ. Возможно, пропущено:\n- ' + gaps.join('\n- ') + '\nДобавь только недостающие вызовы; сделанное не повторяй.');
-      }
+    const gaps = unchanged();
+    if (!cut) gaps.push(...completenessHints(state, narration, parsed));
+    if (gaps.length) {
+      journal.push({ name: 'проверка полноты', args: {}, result: gaps.join(' '), round: 1, warn: true, check: true });
+      parts.push('ПРОВЕРКА ПОЛНОТЫ. Возможно, пропущено:\n- ' + gaps.join('\n- ') + '\nДобавь только недостающие вызовы; сделанное не повторяй.');
     }
     if (!parts.length) break;
+    if (results.length) parts.unshift('Результаты уже применённых вызовов: ' + results.join(' '));
+    parts.push('Листы после первого раунда:\n' + partyOf(state).map(sheetForSync).join('\n'));
     messages.push({ role: 'user', content: parts.join('\n\n') + '\nЕсли исправлять и добавлять нечего — вызови nothing.' });
   }
   return journal;
