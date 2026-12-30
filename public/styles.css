@@ -2141,3 +2141,5 @@ body[data-daypart="day"] .chronicle { box-shadow: inset 0 0 90px rgba(200, 180, 
 #heroLines { max-height: 28vh; background: var(--ink-2); border-radius: var(--radius); margin-bottom: 8px; }
 #heroLines button { display: block; width: 100%; text-align: left; font: inherit; font-size: 15px; color: var(--text-warm); background: transparent; padding: 9px 0; border: 0; border-top: 1px solid var(--edge); cursor: pointer; }
 #heroLines button:hover, #heroLines button:focus-visible { color: var(--speech); }
+
+#reactionMode { color: var(--text-dim); background-color: var(--ink-2); }

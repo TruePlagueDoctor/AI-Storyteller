@@ -43,7 +43,12 @@
           <div class="composer-inner">
             <div id="heroLines" hidden></div>
             <div class="composer-tools">
-              <button type="button" class="ooc-toggle" id="suggestLine" title="Получить варианты ответа в манере героя. Можно сначала написать намерение.">реплики</button>
+              <button type="button" class="ooc-toggle" id="suggestLine" title="Предложить варианты хода. Можно сначала написать намерение." aria-controls="heroLines">реакции</button>
+              <select id="reactionMode" class="ooc-toggle" aria-label="Формат реакции героя">
+                <option value="mixed">весь ход</option>
+                <option value="silent">без слов</option>
+                <option value="speech">только речь</option>
+              </select>
               <button type="button" class="ooc-toggle" id="oocToggle" title="Писать рассказчику вне истории (не как персонаж)">вне истории</button>
               <button type="button" class="ooc-toggle" id="directorBtn" title="Куда вести историю — постоянное указание рассказчику">направление</button>
               <button type="button" class="ooc-toggle" id="scopeBtn" hidden title="У каждого героя своя лента. Нажми, чтобы показать ходы всех героев по порядку или вернуться к ленте этого героя."></button>
