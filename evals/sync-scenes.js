@@ -33,6 +33,19 @@ const STD = [
 
 export const SCENES = [
   {
+    id: 'bandage-and-bleeding', title: 'Последний бинт израсходован, кровотечение остановлено, рана осталась',
+    setup: hero([...STD, { type: 'item', name: 'Бинт', value: '1' },
+      { type: 'status', name: 'Кровотечение' }, { type: 'status', name: 'Ранен' }]),
+    action: 'Перевязываю руку последним бинтом.',
+    narration: 'Ты использовал последний бинт. Кровотечение остановилось, но рана по-прежнему болит.',
+    must: [['бинт удалён', st => !find(st, 'item', 'бинт')],
+      ['кровотечение снято', st => !find(st, 'status', 'кровотеч')]],
+    forbid: [['рана не вылечена', st => !find(st, 'status', 'ранен')],
+      ['меч остался в инвентаре', st => !find(st, 'item', 'меч')]],
+    ideal: [['block', { type: 'item', name: 'Бинт', action: 'remove' }],
+      ['block', { type: 'status', name: 'Кровотечение', action: 'remove' }]],
+  },
+  {
     id: 'memory-shared-fact', title: 'Пересказанный факт становится известен НПС',
     setup: and(hero(STD), npcs({ name: 'Элизабет' }), scene({ present: ['Элизабет'] }),
       events({ type: 'fact', text: 'Барон погиб в подземной лаборатории', participants: ['Ян', 'Барон'], knownBy: ['Ян'] })),

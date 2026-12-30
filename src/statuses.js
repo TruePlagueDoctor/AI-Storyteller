@@ -133,6 +133,8 @@ export function advanceStatuses(state) {
 export function describeStatus(catalog, block) {
   const { rollMod, tick } = statusEffects(catalog, block);
   const bits = [];
+  if (block.value != null && block.value !== '') bits.push(String(block.value));
+  if (block.description) bits.push(String(block.description).slice(0, 180));
   const skills = findStatusDef(catalog, block.name)?.skills;
   if (rollMod) bits.push(`${rollMod > 0 ? '+' : ''}${rollMod}` + (skills?.length ? ' к навыкам ' + skills.join(', ') : ' к броскам'));
   const minutes = block.minutesLeft ?? findStatusDef(catalog, block.name)?.minutes;
