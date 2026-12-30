@@ -82,7 +82,13 @@ $('fillProfile').onclick = async () => {
   const data = await requestHeroDraft($('fillProfile'), { kind: 'profile', persona });
   if (data && rev === profileRevision && persona === $('charPersona').value.trim()) showProfile({ ...data.profile, sensitivity: readProfile().sensitivity });
 };
-$('reactionMode').addEventListener('change', clearLines);
+function updateSpeechChoice() {
+  $('preserveSpeechLabel').hidden = $('reactionMode').value === 'silent';
+  clearLines();
+}
+updateSpeechChoice();
+$('reactionMode').addEventListener('change', updateSpeechChoice);
+$('preserveSpeech').addEventListener('change', clearLines);
 inputEl.addEventListener('input', clearLines);
 $('oocToggle').addEventListener('click', clearLines);
 $('suggestLine').onclick = async () => {
@@ -90,7 +96,7 @@ $('suggestLine').onclick = async () => {
   if (!$('heroLines').hidden) return clearLines();
   const intent = inputEl.value;
   const rev = lineRevision;
-  const data = await requestHeroDraft($('suggestLine'), { intent, mode: $('reactionMode').value });
+  const data = await requestHeroDraft($('suggestLine'), { intent, mode: $('reactionMode').value, preserveSpeech: $('preserveSpeech').checked });
   if (!data || rev !== lineRevision || intent !== inputEl.value || sending || oocMode) return;
   const panel = $('heroLines');
   panel.hidden = false;
