@@ -13,7 +13,10 @@ try {
       const errors = [];
       page.on('pageerror', e => errors.push(e.message));
       stack.handlers.other = body => body.messages[0].content.includes('JSON-массив')
-        ? reply('["Сколько с меня?", "Назовите цену.", "Почём?"]') : reply('{"pride":85,"speech":"Лаконично"}');
+        ? reply(JSON.stringify([
+          { feeling: 'Мне неловко.', action: 'Смотрю на ценник.', speech: 'Сколько с меня?' },
+          { action: 'Улыбаюсь.', speech: 'Назовите цену.' }, { action: 'Киваю.' },
+        ])) : reply('{"pride":85,"speech":"Лаконично"}');
       await page.goto(stack.base);
       await page.click('#startBtn');
       await page.waitForSelector('.entry.narrator');
@@ -35,7 +38,17 @@ try {
       await page.fill('#input', 'Спросить цену');
       await page.click('#suggestLine');
       await page.click('#heroLines button:nth-of-type(2)');
+      assert.equal(await page.inputValue('#input'), 'Улыбаюсь. «Назовите цену.»');
+      await page.fill('#input', 'Смотрю на цену');
+      await page.selectOption('#reactionMode', 'silent');
+      await page.click('#suggestLine');
+      await page.click('#heroLines button:first-of-type');
+      assert.equal(await page.inputValue('#input'), 'Мне неловко. Смотрю на ценник.');
+      await page.selectOption('#reactionMode', 'speech');
+      await page.click('#suggestLine');
+      await page.click('#heroLines button:nth-of-type(2)');
       assert.equal(await page.inputValue('#input'), '«Назовите цену.»');
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
       const saved = (await stack.api('GET', '/api/state')).data;
       assert.equal(saved.characters[0].profile.pride, 85);
       assert.ok(saved.psychology && saved.perception);

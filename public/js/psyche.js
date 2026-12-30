@@ -82,25 +82,26 @@ $('fillProfile').onclick = async () => {
   const data = await requestHeroDraft($('fillProfile'), { kind: 'profile', persona });
   if (data && rev === profileRevision && persona === $('charPersona').value.trim()) showProfile({ ...data.profile, sensitivity: readProfile().sensitivity });
 };
+$('reactionMode').addEventListener('change', clearLines);
 inputEl.addEventListener('input', clearLines);
 $('oocToggle').addEventListener('click', clearLines);
 $('suggestLine').onclick = async () => {
-  if (sending || oocMode) return toast('Реплики доступны между ходами в режиме игры.');
+  if (sending || oocMode) return toast('Реакции доступны между ходами в режиме игры.');
   if (!$('heroLines').hidden) return clearLines();
   const intent = inputEl.value;
   const rev = lineRevision;
-  const data = await requestHeroDraft($('suggestLine'), { intent });
+  const data = await requestHeroDraft($('suggestLine'), { intent, mode: $('reactionMode').value });
   if (!data || rev !== lineRevision || intent !== inputEl.value || sending || oocMode) return;
   const panel = $('heroLines');
   panel.hidden = false;
-  panel.append('Выбери реплику для правки. Она заменит черновик.');
+  panel.append('Выбери вариант для правки. Он заменит черновик.');
   for (const line of data.lines) {
     const option = document.createElement('button');
     option.type = 'button';
     option.textContent = line;
     option.onclick = () => {
       if (sending || oocMode || rev !== lineRevision) return;
-      inputEl.value = /^[«"—]/.test(line) ? line : '«' + line + '»';
+      inputEl.value = line;
       inputEl.dispatchEvent(new Event('input', { bubbles: true }));
       inputEl.focus();
     };

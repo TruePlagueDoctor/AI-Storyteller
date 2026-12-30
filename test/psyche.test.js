@@ -122,3 +122,26 @@ test('сервер: повторный учёт, откат, варианты и
     assert.deepEqual(copy.mood, []);
   } finally { stack.stop(); }
 });
+
+test('форматы хода отделяют действие и переживание от произнесённых слов', async () => {
+  const s = enabled();
+  const variants = [
+    { feeling: 'Становится тепло.', action: 'Улыбаюсь.', speech: 'Здравствуй.' },
+    { action: 'Отвожу взгляд.' },
+    { speech: '«Здравствуй.»' }, null, { action: 'Отвожу взгляд.' },
+  ];
+  const fake = installFakeFetch(Array.from({ length: 3 }, () => reply(JSON.stringify(variants))));
+  try {
+    const lines = async mode => (await heroDraft(s, 'k', { mode, intent: 'Встречаю знакомого' })).lines;
+    assert.deepEqual(await lines('mixed'), ['Становится тепло. Улыбаюсь. «Здравствуй.»', 'Отвожу взгляд.', '«Здравствуй.»']);
+    assert.deepEqual(await lines('silent'), ['Становится тепло. Улыбаюсь.', 'Отвожу взгляд.']);
+    assert.deepEqual(await lines('speech'), ['«Здравствуй.»']);
+    assert.equal(s.log.length, 0);
+  } finally { fake.restore(); }
+});
+
+test('без слов: если модель прислала одну речь, не заменяем ею действие', async () => {
+  const fake = installFakeFetch([reply('[{"speech":"Привет!"},{"action":"— Привет!"}]')]);
+  try { await assert.rejects(heroDraft(enabled(), 'k', { mode: 'silent' }), /черновик/); }
+  finally { fake.restore(); }
+});
